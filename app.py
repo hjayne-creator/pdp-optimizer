@@ -66,20 +66,14 @@ When a Customer Style Guide is provided in the user message:
 Follow the skill **Copy retention** rules: prefer retaining accurate, useful subject-page copy; light-edit only where needed; expand only for validated gaps — do not wholesale-rewrite good copy.
 
 Visible WYSIWYG copy structure (omit a section only when it does not apply; style guide may override):
-1. Product identity
-2. Key specifications
-3. Overview
-4. Features
-5. Applications
-6. Compatibility and selection guidance
-7. How it compares (only when criteria are met)
-8. Technical specifications
-9. Customer questions / FAQs
-10. Customer concerns / objection handling
-
-For section 5: buyer-facing PDP copy only as clean markdown — no meta commentary, research notes, or inline citations.
-For section 6: wrap the HTML in a single ```html fenced block.
-For section 7: wrap the JSON-LD in a single ```json fenced block.
+1. Overview
+2. Features
+3. Applications
+4. Compatibility and selection guidance
+5. How it compares (only when criteria are met)
+6. Technical specifications
+7. Customer questions / FAQs
+8. Customer concerns / objection handling
 
 ### Research tooling
 
