@@ -389,7 +389,7 @@ def page_new_run() -> None:
             "Provider",
             options=available,
             index=provider_index,
-            help="Only providers with a saved API key are listed. Default: Anthropic.",
+            help="Only providers with a saved API key are listed. Default: Google.",
         )
     with col_b:
         options = model_options(provider)
@@ -401,7 +401,7 @@ def page_new_run() -> None:
             options=options,
             index=model_index,
             format_func=lambda m: format_model_option(provider, m),
-            help="Default: Claude Sonnet 5.5 when Anthropic is selected.",
+            help="Default: Gemini 4 Hydrogen when Google is selected.",
         )
 
     selected = get_model(provider, model)
@@ -551,12 +551,12 @@ def page_pricing() -> None:
     with st.expander("Best everyday default", expanded=True):
         st.markdown(
             f"""
-- **{DEFAULT_PROVIDER} · Claude Sonnet 5.5** (app default) — strongest everyday balance of
-  quality, instruction-following, and reliable full reports.
+- **{DEFAULT_PROVIDER} · Gemini 4 Hydrogen** (app default) — good everyday Gemini option
+  with Google Search grounding and thinking tokens included.
+- **Anthropic · Claude Sonnet 5.5** — strong everyday balance of quality and
+  instruction-following.
 - **OpenAI · GPT-6.1 Sol** — solid alternative with Responses + web search.
 - **OpenAI · GPT-6.1 Terra** — similar OpenAI path at a lower rate when Sol is more than you need.
-- **Google · Gemini 4 Hydrogen** — good when Google Search grounding helps and you want
-  thinking tokens included.
             """.strip()
         )
 
@@ -569,8 +569,8 @@ especially careful:
 - **Anthropic · Claude Opus 5.5** — top pick for careful agentic research on this skill.
 - **OpenAI · GPT-6 Astra** — highest OpenAI ceiling; expensive; use for the hardest runs.
 - **Google · Gemini 4 Carbon** — strongest Gemini reasoning / long synthesis.
-- **Google · Gemini 4 Argon** — same Gemini 4 class with usually fewer tokens per turn
-  (often better cost/latency than Carbon at the same list rate).
+- **Google · Gemini 4 Argon** — same Gemini 4 class as Carbon with usually fewer tokens
+  per turn (often better cost/latency at the same list rate).
             """.strip()
         )
 
@@ -596,7 +596,7 @@ Fine for quick drafts or checking the pipeline. Weaker for strict source-authori
     with st.expander("Practical setup"):
         st.markdown(
             f"""
-1. Leave **{DEFAULT_PROVIDER} · Claude Sonnet 5.5** as the default for normal runs.
+1. Leave **{DEFAULT_PROVIDER} · Gemini 4 Hydrogen** as the default for normal runs.
 2. Step up to **Opus 5.5**, **GPT-6 Astra**, or **Gemini 4 Carbon/Argon** for hard PDPs.
 3. Use Luna / Flash / Haiku only for drafts or smoke tests.
 4. Treat DeepSeek as experimental.

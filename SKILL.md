@@ -166,18 +166,30 @@ When a claim is risky, remove or soften only the unsupported portion. Preserve u
 
 Use the following sections by default. Omit a section only when it does not genuinely apply; do not invent content to fill it. Do not add visible section headings beyond those listed below. If the customer style guide explicitly changes the structure—for example, by weaving applications into another section or forbidding comparison tables for resold products—follow the style guide and note the deviation in the report.
 
-1. Product identity
-2. Key specifications
-3. Overview
-4. Features
-5. Applications
-6. Compatibility and selection guidance
-7. How it compares (only when the criteria below are met)
-8. Technical specifications
-9. Customer questions / FAQs
-10. Customer concerns / objection handling
+1. Overview
+2. Features
+3. Applications / Use Cases
+4. Compatibility and selection guidance
+5. How it compares (only when the criteria below are met)
+6. Technical specifications
+7. FAQs / Customer questions
+8. Customer concerns / objection handling
 
+### Formatting / Style
 Use bullets where useful, except in **Overview**, which must be prose. Present **Technical specifications** as a two-column table: `Specification | Value + Unit`.
+
+### Title construction
+- Separate distinct elements within the title using a | and reserve the dash (-) for ranges
+- Remove any TM or other legal elements
+- Remove the product ID (SGS STJ3LP)
+- Lead with the SGS brand name
+- Leverage the existing product title when possible 
+
+### Overview construction
+Aim for 3 robust paragraghs without word fluff. Keep length reasonable, around 150 words. Don't force it. 
+
+### FAQs
+Expand the FAQs to include the Customer Concerns. Max 3-6. 
 
 ### How it compares
 

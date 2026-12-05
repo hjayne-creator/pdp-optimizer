@@ -11,18 +11,61 @@ from typing import Any
 # - Google: https://aistudio.google.com/docs/pricing
 # - DeepSeek: https://api-docs.deepseek.com/quick_start/pricing/
 # Preferred New Optimization defaults when the matching API key is configured.
-DEFAULT_PROVIDER = "Anthropic"
-DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_PROVIDER = "Google"
+DEFAULT_MODEL = "gemini-4-hydrogen"
 
 MODELS: dict[str, list[dict[str, Any]]] = {
-    # Anthropic first so it is the default provider when its key is present.
+    # Google first so it is the default provider when its key is present.
+    "Google": [
+        {
+            "id": "gemini-4-hydrogen",
+            "label": "Gemini 4 Hydrogen",
+            "input_per_mtok": 1.50,
+            "output_per_mtok": 7.50,
+            "notes": "Default model; paid tier; output includes thinking tokens",
+        },
+        {
+            "id": "gemini-4-carbon",
+            "label": "Gemini 4 Carbon",
+            "input_per_mtok": 2.00,
+            "output_per_mtok": 10.00,
+            "notes": (
+                "Promo through Nov 30, 2026; then $4.00 / $20.00; "
+                "output includes thinking tokens"
+            ),
+        },
+        {
+            "id": "gemini-4-argon",
+            "label": "Gemini 4 Argon",
+            "input_per_mtok": 2.00,
+            "output_per_mtok": 10.00,
+            "notes": (
+                "Promo through Nov 30, 2026; then $4.00 / $20.00; "
+                "output includes thinking tokens; usually fewer tokens/turn than Carbon"
+            ),
+        },
+        {
+            "id": "gemini-3.8-flash",
+            "label": "Gemini 3.8 Flash",
+            "input_per_mtok": 0.75,
+            "output_per_mtok": 3.75,
+            "notes": "Promo through Dec 31, 2026; then $1.50 / $7.50",
+        },
+        {
+            "id": "gemini-3.5-flash-lite",
+            "label": "Gemini 3.5 Flash-Lite",
+            "input_per_mtok": 0.30,
+            "output_per_mtok": 2.50,
+            "notes": "Paid tier (text/image/video/audio input)",
+        },
+    ],
     "Anthropic": [
         {
             "id": "claude-sonnet-5-5",
             "label": "Claude Sonnet 5.5",
             "input_per_mtok": 2.00,
             "output_per_mtok": 10.00,
-            "notes": "Default model; base token pricing",
+            "notes": "Base token pricing",
         },
         {
             "id": "claude-opus-5-5",
@@ -88,49 +131,6 @@ MODELS: dict[str, list[dict[str, Any]]] = {
             "input_per_mtok": 0.20,
             "output_per_mtok": 1.20,
             "notes": "Standard short-context (≤272K)",
-        },
-    ],
-    "Google": [
-        {
-            "id": "gemini-4-carbon",
-            "label": "Gemini 4 Carbon",
-            "input_per_mtok": 2.00,
-            "output_per_mtok": 10.00,
-            "notes": (
-                "Promo through Nov 30, 2026; then $4.00 / $20.00; "
-                "output includes thinking tokens"
-            ),
-        },
-        {
-            "id": "gemini-4-argon",
-            "label": "Gemini 4 Argon",
-            "input_per_mtok": 2.00,
-            "output_per_mtok": 10.00,
-            "notes": (
-                "Promo through Nov 30, 2026; then $4.00 / $20.00; "
-                "output includes thinking tokens; usually fewer tokens/turn than Carbon"
-            ),
-        },
-        {
-            "id": "gemini-4-hydrogen",
-            "label": "Gemini 4 Hydrogen",
-            "input_per_mtok": 1.50,
-            "output_per_mtok": 7.50,
-            "notes": "Paid tier; output includes thinking tokens",
-        },
-        {
-            "id": "gemini-3.8-flash",
-            "label": "Gemini 3.8 Flash",
-            "input_per_mtok": 0.75,
-            "output_per_mtok": 3.75,
-            "notes": "Promo through Dec 31, 2026; then $1.50 / $7.50",
-        },
-        {
-            "id": "gemini-3.5-flash-lite",
-            "label": "Gemini 3.5 Flash-Lite",
-            "input_per_mtok": 0.30,
-            "output_per_mtok": 2.50,
-            "notes": "Paid tier (text/image/video/audio input)",
         },
     ],
     "DeepSeek": [
