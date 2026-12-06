@@ -190,6 +190,7 @@ Aim for 3 robust paragraghs without word fluff. Keep length reasonable, around 1
 
 ### FAQs
 Expand the FAQs to include the Customer Concerns. Max 3-6. 
+Use bullets as list instead of numbers.
 
 ### How it compares
 
