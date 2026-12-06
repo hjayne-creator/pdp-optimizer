@@ -1,5 +1,7 @@
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import streamlit as st
 
@@ -26,6 +28,21 @@ from storage import (
 )
 
 SKILL_PATH = Path(__file__).resolve().parent / "SKILL.md"
+PACIFIC = ZoneInfo("America/Los_Angeles")
+
+
+def format_created_at(value: str) -> str:
+    """Format a stored UTC ISO timestamp for display in Pacific time."""
+    if not value:
+        return ""
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(PACIFIC).strftime("%Y-%m-%d %H:%M:%S %Z")
+
 
 OUTPUT_FORMAT_INSTRUCTIONS = """
 ## Streamlit delivery format
@@ -619,7 +636,7 @@ def page_saved_reports() -> None:
 
     labels = {
         r["id"]: (
-            f"{r['created_at'][:19].replace('T', ' ')} UTC · {r['model']} · "
+            f"{format_created_at(r['created_at'])} · {r['model']} · "
             f"{format_cost(r.get('cost_usd'))} · {r['subject_url']}"
         )
         for r in reports
@@ -649,7 +666,8 @@ def page_saved_reports() -> None:
     st.markdown(f"**URL:** {report.get('subject_url', '')}")
     st.caption(
         f"{report.get('provider', '')} · {report.get('model', '')} · "
-        f"created {report.get('created_at', '')} · style guide: {report.get('style_guide_note') or 'None'}"
+        f"created {format_created_at(report.get('created_at', ''))} · "
+        f"style guide: {report.get('style_guide_note') or 'None'}"
     )
     render_run_cost(report.get("usage") or {})
     render_report_tabs(report.get("result_text", ""), key_prefix=f"saved_{selected_id}")
