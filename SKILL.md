@@ -16,8 +16,6 @@ Collect these inputs before beginning. Ask for anything that is missing.
 
 Official manufacturer sources are research sources, not an input requirement. Locate and use them when available.
 
-Before researching, read the site blacklist from the designated local directory, when present. Do not visit, fetch, extract, or cite a blacklisted domain or any of its subdomains. The blacklist overrides every research fallback below.
-
 ## Source authority and claim rules
 
 Apply these rules to every claim in the final output.
@@ -196,7 +194,7 @@ Use bullets as list instead of numbers.
 
 Include this section only when at least three suitable alternative products have verified, comparable specifications.
 
-Use a concise table comparing the subject product with three to five alternatives. Compare only attributes that are material to the purchase decision and available for each product, such as dimensions, capacity, material, electrical rating, mounting method, compatibility, warranty, or included components.
+Use a concise table comparing the subject product with three to four alternatives. Compare only attributes that are material to the purchase decision and available for each product, such as dimensions, capacity, material, electrical rating, mounting method, compatibility, warranty, or included components.
 
 - Identify configuration differences plainly; do not normalize or infer missing values.
 - Leave out a field rather than using an unsupported, estimated, or non-comparable value.
@@ -208,19 +206,10 @@ Before finalizing, check for unsupported specifications or standards, unverified
 
 ## Create Product JSON-LD
 
-Generate JSON-LD separately from the visible PDP copy. Include, when supported:
+Generate JSON-LD for the new PDP copy. Include, when supported:
 
 - Core fields: `name`, `brand`, `manufacturer`, `mpn`, `sku`, `model`, `description`, `category`, `url`, and subject-page `image`
 - `additionalProperty` for accurate, useful product attributes, such as size, dimensions, weight, material, color, capacity, voltage, current, power, compatibility, mounting style, connector type, certifications, standards, and warranty
-
-Audit the live JSON-LD captured in step 1 before writing the new block:
-
-- Reuse the existing Product `@id` exactly, including case and relative or absolute form, so platform, review-provider (for example, Feefo), and new blocks merge into one product.
-- Flag mismatches between schema and visible content, especially availability versus the visible stock message (for example, `InStock` against “Pre-order”), product name, description, and model.
-- Flag duplicate `aggregateRating` blocks, empty fields (`priceValidUntil`, `shippingDetails`, `color`), relative URLs, and missing `mpn`, `gtin`, `manufacturer`, or `model`.
-- Check that a GTIN/EAN belongs to the manufacturer, such as by confirming that its prefix matches the brand's other barcodes, before placing it in `gtin13`.
-
-Include `offers` only if price and availability are dynamically maintained. Include `aggregateRating` or `review` only when supported by visible review data. Never generate fake ratings, reviews, images, availability, or unsupported values. Do not add price, stock, lead time, tariff status, or availability to visible copy or schema unless the user specifically asks.
 
 ## Deliverables
 
