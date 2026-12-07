@@ -171,7 +171,6 @@ Use the following sections by default. Omit a section only when it does not genu
 5. How it compares (only when the criteria below are met)
 6. Technical specifications
 7. FAQs / Customer questions
-8. Customer concerns / objection handling
 
 ### Formatting / Style
 Use bullets where useful, except in **Overview**, which must be prose. Present **Technical specifications** as a two-column table: `Specification | Value + Unit`.
@@ -201,6 +200,8 @@ Use a concise table comparing the subject product with three to four alternative
 - Use neutral, factual wording. This is a selection aid, not a promotional comparison.
 - Do not include inline citations in the visible PDP copy. List the official supporting sources in the final **Sources** section.
 - Omit the entire section when fewer than three alternatives meet the research and verification requirements.
+
+Below the table, add a short paragragh that summarizes the comparison, like:  “Compared with the [Subject model], these alternatives offer..." or "Choose the [Subject model] if..."
 
 Before finalizing, check for unsupported specifications or standards, unverified claims, unsafe setup advice, conflicting conversions, exaggerated application claims, and repetitive content.
 
