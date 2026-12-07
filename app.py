@@ -388,7 +388,7 @@ def page_new_run() -> None:
     providers = list(MODELS.keys())
     available = [p for p in providers if keys.get(PROVIDER_KEY_MAP[p])]
     if not available:
-        st.warning("No API keys saved yet. Add at least one under **API Keys**.")
+        st.warning("No API keys configured yet.")
         return
 
     col_a, col_b = st.columns(2)
@@ -690,7 +690,7 @@ with st.sidebar:
     st.header("Navigation")
     nav = st.radio(
         "Go to",
-        options=["New Optimization", "Saved Reports", "Model Pricing", "API Keys"],
+        options=["New Optimization", "Saved Reports", "Model Pricing"],
         label_visibility="collapsed",
     )
     st.divider()
@@ -700,9 +700,7 @@ with st.sidebar:
     st.caption(f"Saved reports: {len(list_reports())}")
     st.caption(f"Models available: {sum(len(v) for v in MODELS.values())}")
 
-if nav == "API Keys":
-    page_api_keys()
-elif nav == "Saved Reports":
+if nav == "Saved Reports":
     page_saved_reports()
 elif nav == "Model Pricing":
     page_pricing()
