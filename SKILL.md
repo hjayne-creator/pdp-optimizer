@@ -143,6 +143,8 @@ Write an accurate, neutral, professional PDP that preserves useful subject-page 
 
 ### Copy retention
 
+Default mode (**Retain & light-edit**). When a run selects **Medium** or **Full rewrite**, follow that override instead while still verifying every claim.
+
 - Prefer retaining accurate, useful subject-page copy over rewriting it.
 - **Retain** useful overview prose and feature bullets from the subject catalog when they are product-specific and verified.
 - **Light-edit only** where needed: spelling, units, EN/UK English, product-led voice, and removal of fluff or unsupported claims.
@@ -166,14 +168,16 @@ Use the following sections by default. Omit a section only when it does not genu
 
 1. Overview
 2. Features
-3. Applications / Use Cases
-4. Compatibility and selection guidance
-5. How it compares (only when the criteria below are met)
-6. Technical specifications
-7. FAQs / Customer questions
+3. Compatibility and selection guidance
+4. How it compares (only when the criteria below are met)
+5. Technical specifications
+6. FAQs / Customer questions
 
 ### Formatting / Style
 Use bullets where useful, except in **Overview**, which must be prose. Present **Technical specifications** as a two-column table: `Specification | Value + Unit`.
+
+### Applications / Use Cases
+Integrate applications and use cases throughout the content. Do not create a new section.
 
 ### Title construction
 - Separate distinct elements within the title using a | and reserve the dash (-) for ranges

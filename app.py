@@ -44,7 +44,70 @@ def format_created_at(value: str) -> str:
     return dt.astimezone(PACIFIC).strftime("%Y-%m-%d %H:%M:%S %Z")
 
 
-OUTPUT_FORMAT_INSTRUCTIONS = """
+COPY_RETENTION_MODES = {
+    "retain": {
+        "label": "Retain & light-edit (recommended)",
+        "short": "Retain & light-edit",
+        "help": (
+            "Keep accurate, useful subject-page overview and feature copy. "
+            "Light-edit only (spelling, units, EN/UK English, product-led voice, fluff removal). "
+            "Expand only for validated gaps — do not wholesale-rewrite good copy."
+        ),
+        "instruction": (
+            "Follow the skill **Copy retention** rules strictly:\n"
+            "- Prefer retaining accurate, useful subject-page copy over rewriting it.\n"
+            "- **Retain** useful overview prose and feature bullets from the subject catalog when "
+            "they are product-specific and verified.\n"
+            "- **Light-edit only** where needed: spelling, units, EN/UK English, product-led voice, "
+            "and removal of fluff or unsupported claims.\n"
+            "- **Expand** only for validated gaps and clearer feature-to-benefit wording; "
+            "do not wholesale-rewrite good copy."
+        ),
+    },
+    "medium": {
+        "label": "Medium",
+        "short": "Medium",
+        "help": (
+            "Keep strong verified subject-page facts and the best product-specific bullets. "
+            "Rewrite overview for flow and clarity; moderately reshape features into clearer "
+            "feature-to-benefit wording. Expand for validated gaps."
+        ),
+        "instruction": (
+            "The user selected **Medium** copy retention — a balanced approach between retain "
+            "and full rewrite:\n"
+            "- **Keep** verified product facts, identifiers, specifications, and strong "
+            "product-specific subject-page bullets that already work well.\n"
+            "- **Rewrite** overview prose as needed for clearer structure, flow, and buyer "
+            "confidence — do not feel obliged to preserve weak or fluffy paragraphs.\n"
+            "- **Moderately reshape** feature bullets into clearer feature-to-benefit wording; "
+            "merge duplicates and drop fluff, but do not invent claims.\n"
+            "- **Expand** for validated gaps where they help the buyer decide.\n"
+            "- Still apply the style guide if provided; still verify every claim.\n"
+            "- In the Research Summary, note that Medium copy retention mode was used."
+        ),
+    },
+    "rewrite": {
+        "label": "Full rewrite",
+        "short": "Full rewrite",
+        "help": (
+            "Rewrite overview and features for clarity and buyer confidence. "
+            "Still verify every claim; do not invent specs. Style guide (if provided) still applies."
+        ),
+        "instruction": (
+            "The user selected **Full rewrite**. Override the skill default Copy retention preference:\n"
+            "- You may wholesale-rewrite overview prose and feature bullets for clarity, structure, "
+            "and buyer confidence.\n"
+            "- Still preserve verified product facts, identifiers, and specifications — do not invent "
+            "or change technical values.\n"
+            "- Still remove fluff and unsupported claims; still apply the style guide if provided.\n"
+            "- Expand with validated gaps and clearer feature-to-benefit wording where useful.\n"
+            "- In the Research Summary, note that Full rewrite mode was used."
+        ),
+    },
+}
+
+
+OUTPUT_FORMAT_INSTRUCTIONS_BASE = """
 ## Streamlit delivery format
 
 Follow the skill above. Then return the report using these exact markdown headings, in order:
@@ -80,17 +143,15 @@ When a Customer Style Guide is provided in the user message:
 
 ### Copy retention (writing phase)
 
-Follow the skill **Copy retention** rules: prefer retaining accurate, useful subject-page copy; light-edit only where needed; expand only for validated gaps — do not wholesale-rewrite good copy.
+{copy_retention_instruction}
 
 Visible WYSIWYG copy structure (omit a section only when it does not apply; style guide may override):
 1. Overview
 2. Features
-3. Applications
-4. Compatibility and selection guidance
-5. How it compares (only when criteria are met)
-6. Technical specifications
-7. Customer questions / FAQs
-8. Customer concerns / objection handling
+3. Compatibility and selection guidance
+4. How it compares (only when criteria are met)
+5. Technical specifications
+6. Customer questions / FAQs
 
 ### Research tooling
 
@@ -144,7 +205,7 @@ def read_style_guide(uploaded_file) -> tuple[str, str, bool]:
     return content, name, True
 
 
-def load_system_prompt() -> str:
+def load_system_prompt(copy_retention: str = "retain") -> str:
     """Load SKILL.md as the authoritative system prompt, plus delivery format."""
     skill_text = ""
     if SKILL_PATH.exists():
@@ -159,7 +220,11 @@ def load_system_prompt() -> str:
             "You are an expert Ecommerce PDP Optimizer. Research, validate, and improve "
             "ecommerce PDP copy with strict source-authority rules. Never fabricate specs."
         )
-    return f"{skill_text}\n\n{OUTPUT_FORMAT_INSTRUCTIONS.strip()}"
+    mode = COPY_RETENTION_MODES.get(copy_retention) or COPY_RETENTION_MODES["retain"]
+    delivery = OUTPUT_FORMAT_INSTRUCTIONS_BASE.format(
+        copy_retention_instruction=mode["instruction"]
+    ).strip()
+    return f"{skill_text}\n\n{delivery}"
 
 
 def extract_section(text: str, *aliases: str) -> str:
@@ -434,6 +499,15 @@ def page_new_run() -> None:
         type=["txt", "md", "docx"],
         help="Upload the brand voice rules or style guide document.",
     )
+    copy_retention = st.radio(
+        "Copy retention",
+        options=list(COPY_RETENTION_MODES.keys()),
+        format_func=lambda key: COPY_RETENTION_MODES[key]["label"],
+        index=0,
+        horizontal=True,
+        help=COPY_RETENTION_MODES["retain"]["help"],
+    )
+    st.caption(COPY_RETENTION_MODES[copy_retention]["help"])
     run_button = st.button("🚀 Optimize PDP", type="primary")
 
     if run_button:
@@ -462,6 +536,8 @@ def page_new_run() -> None:
             if style_guide_ok
             else "No usable style guide was provided; use clear UK/EN professional ecommerce tone."
         )
+        retention_mode = COPY_RETENTION_MODES[copy_retention]
+        copy_retention_writing_rule = retention_mode["instruction"]
 
         user_prompt = f"""
 Please optimize the following Subject PDP URL using the Ecommerce PDP Optimizer skill rules.
@@ -474,12 +550,16 @@ Customer Style Guide / Brand Rules:
 Style guide writing instruction:
 {style_guide_writing_rule}
 
+Copy retention mode: {retention_mode["short"]}
+Copy retention writing instruction:
+{copy_retention_writing_rule}
+
 Required work:
 1. Use WebSearch to research and verify the subject product (manufacturer sources preferred; disclose limits).
 2. Use WebSearch to find and review exact-match competitor PDPs when available.
 3. Separately WebSearch alternative products for a possible **How it compares** table. Include that table in the Final WYSIWYG PDP Copy and HTML only if at least three suitable alternatives have verified, comparable specs; otherwise omit it and say why in the Research Summary.
 4. Produce the full deliverable set (Issues, Research Summary, Gap Validation Table, Excluded Content Gaps, WYSIWYG copy, HTML, JSON-LD, Sources).
-5. During the PDP writing phase (sections 5 and 6), actively apply the Customer Style Guide rules above and the Copy retention rules (retain / light-edit / expand — do not wholesale-rewrite good copy).
+5. During the PDP writing phase (sections 5 and 6), actively apply the Customer Style Guide rules above and the Copy retention mode selected for this run.
 
 Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units where applicable unless the style guide says otherwise.
 """
@@ -491,7 +571,7 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
                     provider=provider,
                     model=model,
                     api_key=api_key,
-                    system_prompt=load_system_prompt(),
+                    system_prompt=load_system_prompt(copy_retention),
                     user_prompt=user_prompt,
                 )
                 result_text = result["content"]
@@ -509,6 +589,7 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
                     model=model,
                     result_text=result_text,
                     style_guide_note=style_guide_note,
+                    copy_retention=copy_retention,
                     usage=usage,
                 )
                 st.session_state["active_report_id"] = report["id"]
@@ -518,6 +599,7 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
                     "provider": provider,
                     "model": model,
                     "model_label": model_label,
+                    "copy_retention": copy_retention,
                     "usage": usage,
                 }
                 st.success(
@@ -532,8 +614,13 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
         st.divider()
         meta = st.session_state.get("result_meta", {})
         if meta:
+            retention_key = meta.get("copy_retention") or "retain"
+            retention_label = COPY_RETENTION_MODES.get(
+                retention_key, COPY_RETENTION_MODES["retain"]
+            )["short"]
             st.caption(
-                f"{meta.get('provider', '')} · {meta.get('model', '')} · {meta.get('subject_url', '')}"
+                f"{meta.get('provider', '')} · {meta.get('model', '')} · "
+                f"copy: {retention_label} · {meta.get('subject_url', '')}"
             )
         usage = meta.get("usage") or {}
         if usage:
@@ -664,9 +751,14 @@ def page_saved_reports() -> None:
 
     st.divider()
     st.markdown(f"**URL:** {report.get('subject_url', '')}")
+    retention_key = report.get("copy_retention") or "retain"
+    retention_label = COPY_RETENTION_MODES.get(
+        retention_key, COPY_RETENTION_MODES["retain"]
+    )["short"]
     st.caption(
         f"{report.get('provider', '')} · {report.get('model', '')} · "
         f"created {format_created_at(report.get('created_at', ''))} · "
+        f"copy: {retention_label} · "
         f"style guide: {report.get('style_guide_note') or 'None'}"
     )
     render_run_cost(report.get("usage") or {})
