@@ -107,56 +107,211 @@ COPY_RETENTION_MODES = {
 }
 
 
-OUTPUT_FORMAT_INSTRUCTIONS_BASE = """
-## Streamlit delivery format
+REPORT_SECTIONS: list[dict] = [
+    {
+        "key": "issues",
+        "heading": "Issues to fix (Page Defects)",
+        "label": "Issues to fix (Page Defects)",
+        "required": False,
+    },
+    {
+        "key": "research_summary",
+        "heading": "Research Summary",
+        "label": "Research Summary",
+        "required": False,
+    },
+    {
+        "key": "gap_validation",
+        "heading": "Gap Validation Table",
+        "label": "Gap Validation Table",
+        "required": False,
+    },
+    {
+        "key": "excluded_gaps",
+        "heading": "Excluded Content Gaps",
+        "label": "Excluded Content Gaps",
+        "required": False,
+    },
+    {
+        "key": "wysiwyg",
+        "heading": "Final WYSIWYG PDP Copy",
+        "label": "Final WYSIWYG PDP Copy",
+        "required": True,
+    },
+    {
+        "key": "html",
+        "heading": "HTML PDP Copy",
+        "label": "HTML PDP Copy",
+        "required": False,
+    },
+    {
+        "key": "jsonld",
+        "heading": "JSON-LD Schema",
+        "label": "JSON-LD Schema",
+        "required": False,
+    },
+    {
+        "key": "sources",
+        "heading": "Sources",
+        "label": "Sources",
+        "required": False,
+    },
+]
 
-Follow the skill above. Then return the report using these exact markdown headings, in order:
+COPY_SECTIONS: list[dict] = [
+    {"key": "overview", "label": "Overview", "prompt_label": "Overview", "required": True},
+    {"key": "features", "label": "Features", "prompt_label": "Features", "required": False},
+    {
+        "key": "compatibility",
+        "label": "Compatibility and selection guidance",
+        "prompt_label": "Compatibility and selection guidance",
+        "required": False,
+    },
+    {
+        "key": "how_it_compares",
+        "label": "How it compares",
+        "prompt_label": "How it compares (only when criteria are met)",
+        "required": False,
+    },
+    {
+        "key": "specs",
+        "label": "Technical specifications",
+        "prompt_label": "Technical specifications",
+        "required": False,
+    },
+    {
+        "key": "faqs",
+        "label": "FAQs / Customer questions",
+        "prompt_label": "Customer questions / FAQs",
+        "required": False,
+    },
+]
 
-## 1. Issues to fix (Page Defects)
-## 2. Research Summary
-## 3. Gap Validation Table
-## 4. Excluded Content Gaps
-## 5. Final WYSIWYG PDP Copy
-## 6. HTML PDP Copy
-## 7. JSON-LD Schema
-## 8. Sources
+DEFAULT_REPORT_KEYS = [s["key"] for s in REPORT_SECTIONS]
+DEFAULT_COPY_KEYS = [s["key"] for s in COPY_SECTIONS]
+RESEARCH_SECTION_KEYS = {"issues", "research_summary", "gap_validation", "excluded_gaps", "sources"}
 
-### How it compares (important, but not always required)
 
-Research alternative products separately from exact-match competitor PDPs (skill section 3b).
+def _normalize_selected_sections(
+    report_keys: list[str] | None,
+    copy_keys: list[str] | None,
+) -> tuple[list[str], list[str]]:
+    valid_report = [s["key"] for s in REPORT_SECTIONS]
+    valid_copy = [s["key"] for s in COPY_SECTIONS]
 
-- Include a **How it compares** section inside the Final WYSIWYG PDP Copy (and mirrored in HTML) only when research finds at least three suitable alternative products with enough verified, comparable specifications.
-- Use a concise markdown/HTML table comparing the subject product with 3–5 alternatives on buyer-relevant, verified attributes only.
-- If fewer than three suitable alternatives are found, omit **How it compares** entirely. Do not invent alternatives or fill empty cells.
-- In the Research Summary, explicitly state either:
-  - that How it compares was included (list the alternatives), or
-  - that it was omitted and why (e.g. fewer than three verified alternatives).
+    r_keys = [k for k in valid_report if k in (report_keys or valid_report)]
+    if "wysiwyg" not in r_keys:
+        r_keys.append("wysiwyg")
+        r_keys = [k for k in valid_report if k in r_keys]
 
-### Customer style guide (writing phase)
+    c_keys = [k for k in valid_copy if k in (copy_keys or valid_copy)]
+    if "overview" not in c_keys:
+        c_keys.insert(0, "overview")
+        c_keys = [k for k in valid_copy if k in c_keys]
 
-When a Customer Style Guide is provided in the user message:
+    return r_keys, c_keys
 
-- Read it before drafting and treat it as authoritative for voice, tone, terminology, structure, section naming, and presentation constraints.
-- Apply it throughout **Final WYSIWYG PDP Copy** and **HTML PDP Copy**.
-- If the style guide conflicts with the default visible-copy structure above, follow the style guide and note the deviation in the Research Summary.
-- Do not invent style rules that are not in the guide. If no style guide is provided, use clear UK/EN professional ecommerce tone.
 
-### Copy retention (writing phase)
+def build_delivery_instructions(
+    copy_retention: str = "retain",
+    report_keys: list[str] | None = None,
+    copy_keys: list[str] | None = None,
+) -> str:
+    """Build dynamic Streamlit delivery instructions for the selected sections."""
+    r_keys, c_keys = _normalize_selected_sections(report_keys, copy_keys)
+    r_set = set(r_keys)
+    c_set = set(c_keys)
 
-{copy_retention_instruction}
+    selected_report_items = [s for s in REPORT_SECTIONS if s["key"] in r_set]
+    omitted_report_items = [s for s in REPORT_SECTIONS if s["key"] not in r_set]
+    selected_copy_items = [s for s in COPY_SECTIONS if s["key"] in c_set]
+    omitted_copy_items = [s for s in COPY_SECTIONS if s["key"] not in c_set]
 
-Visible WYSIWYG copy structure (omit a section only when it does not apply; style guide may override):
-1. Overview
-2. Features
-3. Compatibility and selection guidance
-4. How it compares (only when criteria are met)
-5. Technical specifications
-6. Customer questions / FAQs
+    headings_block = "\n".join(
+        f"## {i}. {s['heading']}" for i, s in enumerate(selected_report_items, start=1)
+    )
 
-### Research tooling
+    parts: list[str] = [
+        "## Streamlit delivery format\n\n"
+        "Follow the skill above. Return ONLY the requested report sections below using these exact markdown headings, in order:\n\n"
+        f"{headings_block}"
+    ]
 
-Use **WebSearch** as the primary research method for the subject PDP, manufacturer documentation, competitor PDPs, and alternative products. Do not invent page content from memory when search is available. Disclose material search or retrieval limitations in the Research Summary.
-"""
+    if omitted_report_items:
+        omitted_names = ", ".join(s["heading"] for s in omitted_report_items)
+        parts.append(
+            f"Omit these sections completely (do not generate them or their headings): {omitted_names}."
+        )
+
+    if "how_it_compares" in c_set:
+        mirror_note = " (and mirrored in HTML)" if "html" in r_set else ""
+        summary_note = (
+            "\n- In the Research Summary, explicitly state either:\n"
+            "  - that How it compares was included (list the alternatives), or\n"
+            "  - that it was omitted and why (e.g. fewer than three verified alternatives)."
+            if "research_summary" in r_set
+            else ""
+        )
+        parts.append(
+            "### How it compares (important, but not always required)\n\n"
+            "Research alternative products separately from exact-match competitor PDPs (skill section 3b).\n\n"
+            f"- Include a **How it compares** section inside the Final WYSIWYG PDP Copy{mirror_note} only when research finds at least three suitable alternative products with enough verified, comparable specifications.\n"
+            "- Use a concise markdown/HTML table comparing the subject product with 3–5 alternatives on buyer-relevant, verified attributes only.\n"
+            "- If fewer than three suitable alternatives are found, omit **How it compares** entirely. Do not invent alternatives or fill empty cells."
+            f"{summary_note}"
+        )
+    else:
+        parts.append(
+            "### How it compares (omitted for this run)\n\n"
+            "Do NOT research alternative products and do NOT include a **How it compares** section."
+        )
+
+    copy_targets = (
+        "**Final WYSIWYG PDP Copy** and **HTML PDP Copy**"
+        if "html" in r_set
+        else "**Final WYSIWYG PDP Copy**"
+    )
+    parts.append(
+        "### Customer style guide (writing phase)\n\n"
+        "When a Customer Style Guide is provided in the user message:\n\n"
+        "- Read it before drafting and treat it as authoritative for voice, tone, terminology, structure, section naming, and presentation constraints.\n"
+        f"- Apply it throughout {copy_targets}.\n"
+        "- If the style guide conflicts with the default visible-copy structure above, follow the style guide"
+        + (" and note the deviation in the Research Summary." if "research_summary" in r_set else ".")
+        + "\n- Do not invent style rules that are not in the guide. If no style guide is provided, use clear UK/EN professional ecommerce tone."
+    )
+
+    mode = COPY_RETENTION_MODES.get(copy_retention) or COPY_RETENTION_MODES["retain"]
+    visible_copy_list = "\n".join(
+        f"{i}. {s['prompt_label']}" for i, s in enumerate(selected_copy_items, start=1)
+    )
+    omitted_copy_note = (
+        "\nOmit these visible PDP copy sections completely: "
+        + ", ".join(s["label"] for s in omitted_copy_items)
+        + "."
+        if omitted_copy_items
+        else ""
+    )
+    parts.append(
+        "### Copy retention (writing phase)\n\n"
+        f"{mode['instruction']}\n\n"
+        "Visible WYSIWYG copy structure (omit a section only when it does not apply; style guide may override):\n"
+        f"{visible_copy_list}{omitted_copy_note}"
+    )
+
+    research_scope = (
+        "the subject PDP, manufacturer documentation, competitor PDPs, and alternative products"
+        if "how_it_compares" in c_set
+        else "the subject PDP, manufacturer documentation, and competitor PDPs"
+    )
+    parts.append(
+        "### Research tooling\n\n"
+        f"Use **WebSearch** as the primary research method for {research_scope}. "
+        "Do not invent page content from memory when search is available."
+        + (" Disclose material search or retrieval limitations in the Research Summary." if "research_summary" in r_set else "")
+    )
+
+    return "\n\n".join(parts).strip()
 
 
 def read_style_guide(uploaded_file) -> tuple[str, str, bool]:
@@ -205,7 +360,11 @@ def read_style_guide(uploaded_file) -> tuple[str, str, bool]:
     return content, name, True
 
 
-def load_system_prompt(copy_retention: str = "retain") -> str:
+def load_system_prompt(
+    copy_retention: str = "retain",
+    report_keys: list[str] | None = None,
+    copy_keys: list[str] | None = None,
+) -> str:
     """Load SKILL.md as the authoritative system prompt, plus delivery format."""
     skill_text = ""
     if SKILL_PATH.exists():
@@ -220,10 +379,11 @@ def load_system_prompt(copy_retention: str = "retain") -> str:
             "You are an expert Ecommerce PDP Optimizer. Research, validate, and improve "
             "ecommerce PDP copy with strict source-authority rules. Never fabricate specs."
         )
-    mode = COPY_RETENTION_MODES.get(copy_retention) or COPY_RETENTION_MODES["retain"]
-    delivery = OUTPUT_FORMAT_INSTRUCTIONS_BASE.format(
-        copy_retention_instruction=mode["instruction"]
-    ).strip()
+    delivery = build_delivery_instructions(
+        copy_retention=copy_retention,
+        report_keys=report_keys,
+        copy_keys=copy_keys,
+    )
     return f"{skill_text}\n\n{delivery}"
 
 
@@ -286,14 +446,17 @@ def render_run_cost(usage: dict) -> None:
         st.caption(" · ".join(extras))
 
 
-def render_report_tabs(full_output: str, key_prefix: str = "live") -> None:
-    tab1, tab2, tab3, tab4, tab5 = st.tabs([
-        "📄 Full Report",
-        "📝 WYSIWYG Copy",
-        "💻 HTML Code",
-        "⚡ JSON-LD Schema",
-        "🔍 Research & Gaps",
-    ])
+def render_report_tabs(
+    full_output: str,
+    key_prefix: str = "live",
+    selected_sections: dict | None = None,
+) -> None:
+    report_keys = (
+        selected_sections.get("report")
+        if isinstance(selected_sections, dict) and selected_sections.get("report")
+        else DEFAULT_REPORT_KEYS
+    )
+    r_set = set(report_keys)
 
     wysiwyg_copy = extract_section(
         full_output,
@@ -317,7 +480,21 @@ def render_report_tabs(full_output: str, key_prefix: str = "live") -> None:
         ] if part
     )
 
-    with tab1:
+    tab_specs: list[tuple[str, str]] = [
+        ("full", "📄 Full Report"),
+        ("wysiwyg", "📝 WYSIWYG Copy"),
+    ]
+    if "html" in r_set:
+        tab_specs.append(("html", "💻 HTML Code"))
+    if "jsonld" in r_set:
+        tab_specs.append(("jsonld", "⚡ JSON-LD Schema"))
+    if r_set & RESEARCH_SECTION_KEYS:
+        tab_specs.append(("research", "🔍 Research & Gaps"))
+
+    tabs = st.tabs([label for _, label in tab_specs])
+    tab_map = {key: tab for (key, _), tab in zip(tab_specs, tabs)}
+
+    with tab_map["full"]:
         st.markdown(full_output)
         st.download_button(
             label="Download Full Report (.md)",
@@ -327,7 +504,7 @@ def render_report_tabs(full_output: str, key_prefix: str = "live") -> None:
             key=f"{key_prefix}_dl_full",
         )
 
-    with tab2:
+    with tab_map["wysiwyg"]:
         st.info("Copy-ready WYSIWYG text for your ecommerce platform CMS.")
         display_wysiwyg = wysiwyg_copy or full_output
         if not wysiwyg_copy:
@@ -349,48 +526,51 @@ def render_report_tabs(full_output: str, key_prefix: str = "live") -> None:
                 key=f"{key_prefix}_wysiwyg_src",
             )
 
-    with tab3:
-        st.info("Semantic clean HTML structure.")
-        if html_copy:
-            st.code(html_copy, language="html")
-            st.download_button(
-                label="Download HTML",
-                data=html_copy,
-                file_name="pdp_copy.html",
-                mime="text/html",
-                key=f"{key_prefix}_dl_html",
-            )
-        else:
-            st.warning("Could not locate the HTML PDP Copy section. Check the Full Report tab.")
+    if "html" in tab_map:
+        with tab_map["html"]:
+            st.info("Semantic clean HTML structure.")
+            if html_copy:
+                st.code(html_copy, language="html")
+                st.download_button(
+                    label="Download HTML",
+                    data=html_copy,
+                    file_name="pdp_copy.html",
+                    mime="text/html",
+                    key=f"{key_prefix}_dl_html",
+                )
+            else:
+                st.info("Not included or could not locate the HTML PDP Copy section.")
 
-    with tab4:
-        st.info("Valid schema.org Product JSON-LD block.")
-        if jsonld_copy:
-            st.code(jsonld_copy, language="json")
-            st.download_button(
-                label="Download JSON-LD",
-                data=jsonld_copy,
-                file_name="pdp_schema.json",
-                mime="application/json",
-                key=f"{key_prefix}_dl_jsonld",
-            )
-        else:
-            st.warning("Could not locate the JSON-LD Schema section. Check the Full Report tab.")
+    if "jsonld" in tab_map:
+        with tab_map["jsonld"]:
+            st.info("Valid schema.org Product JSON-LD block.")
+            if jsonld_copy:
+                st.code(jsonld_copy, language="json")
+                st.download_button(
+                    label="Download JSON-LD",
+                    data=jsonld_copy,
+                    file_name="pdp_schema.json",
+                    mime="application/json",
+                    key=f"{key_prefix}_dl_jsonld",
+                )
+            else:
+                st.info("Not included or could not locate the JSON-LD Schema section.")
 
-    with tab5:
-        st.markdown("### Audit, Defect & Gap Validation Breakdown")
-        if research_copy:
-            st.markdown(research_copy)
-        else:
-            st.warning("Could not locate research sections. Check the Full Report tab.")
+    if "research" in tab_map:
+        with tab_map["research"]:
+            st.markdown("### Audit, Defect & Gap Validation Breakdown")
+            if research_copy:
+                st.markdown(research_copy)
+            else:
+                st.info("Not included or could not locate research sections.")
 
 
 def page_api_keys() -> None:
     st.header("API Keys")
     st.caption(
         "Precedence: values saved here (local file) → environment variables → Streamlit secrets. "
-        "For a shared deploy, set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, "
-        "`GOOGLE_API_KEY` (or `GEMINI_API_KEY`), and `DEEPSEEK_API_KEY` in the host env / "
+        "For a shared deploy, set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and "
+        "`GOOGLE_API_KEY` (or `GEMINI_API_KEY`) in the host env / "
         "Streamlit secrets so every teammate gets them."
     )
 
@@ -414,12 +594,6 @@ def page_api_keys() -> None:
             type="password",
             help="Used for Gemini models. Env: GOOGLE_API_KEY or GEMINI_API_KEY",
         )
-        deepseek_key = st.text_input(
-            "DeepSeek API Key",
-            value=saved.get("deepseek", ""),
-            type="password",
-            help="Used for DeepSeek models. Env: DEEPSEEK_API_KEY",
-        )
         submitted = st.form_submit_button("Save keys", type="primary")
 
     if submitted:
@@ -427,17 +601,15 @@ def page_api_keys() -> None:
             "openai": openai_key,
             "anthropic": anthropic_key,
             "google": google_key,
-            "deepseek": deepseek_key,
         })
         st.success("API keys saved locally for this machine.")
 
     status = load_api_keys()
-    cols = st.columns(4)
+    cols = st.columns(3)
     for col, (label, field) in zip(cols, [
         ("OpenAI", "openai"),
         ("Anthropic", "anthropic"),
         ("Google", "google"),
-        ("DeepSeek", "deepseek"),
     ]):
         with col:
             if status.get(field):
@@ -508,12 +680,53 @@ def page_new_run() -> None:
         help=COPY_RETENTION_MODES["retain"]["help"],
     )
     st.caption(COPY_RETENTION_MODES[copy_retention]["help"])
+
+    with st.expander("Report sections (uncheck to reduce tokens)", expanded=False):
+        sec_col_a, sec_col_b = st.columns(2)
+        selected_report_keys: list[str] = []
+        with sec_col_a:
+            st.markdown("**Report deliverables**")
+            for item in REPORT_SECTIONS:
+                checked = st.checkbox(
+                    item["label"],
+                    value=True,
+                    disabled=item["required"],
+                    key=f"report_sec_{item['key']}",
+                    help="Required" if item["required"] else None,
+                )
+                if checked or item["required"]:
+                    selected_report_keys.append(item["key"])
+
+        selected_copy_keys: list[str] = []
+        with sec_col_b:
+            st.markdown("**Visible PDP copy sections**")
+            for item in COPY_SECTIONS:
+                checked = st.checkbox(
+                    item["label"],
+                    value=True,
+                    disabled=item["required"],
+                    key=f"copy_sec_{item['key']}",
+                    help="Required" if item["required"] else None,
+                )
+                if checked or item["required"]:
+                    selected_copy_keys.append(item["key"])
+
     run_button = st.button("🚀 Optimize PDP", type="primary")
 
     if run_button:
         if not subject_url:
             st.error("Please provide a valid Subject PDP URL.")
             return
+
+        selected_report_keys, selected_copy_keys = _normalize_selected_sections(
+            selected_report_keys, selected_copy_keys
+        )
+        selected_sections = {
+            "report": selected_report_keys,
+            "copy": selected_copy_keys,
+        }
+        r_set = set(selected_report_keys)
+        c_set = set(selected_copy_keys)
 
         style_guide_ok = False
         if style_guide_file is not None:
@@ -528,16 +741,47 @@ def page_new_run() -> None:
             )
             style_guide_note = "None"
 
+        copy_targets = (
+            "Final WYSIWYG PDP Copy and HTML PDP Copy"
+            if "html" in r_set
+            else "Final WYSIWYG PDP Copy"
+        )
         style_guide_writing_rule = (
-            "Apply the Customer Style Guide / Brand Rules below as the authority for voice, tone, "
-            "terminology, structure, and presentation when writing Final WYSIWYG PDP Copy and HTML PDP Copy. "
-            "If the guide conflicts with the default section list, follow the guide and note the deviation "
-            "in the Research Summary."
+            f"Apply the Customer Style Guide / Brand Rules below as the authority for voice, tone, "
+            f"terminology, structure, and presentation when writing {copy_targets}. "
+            "If the guide conflicts with the default section list, follow the guide"
+            + (" and note the deviation in the Research Summary." if "research_summary" in r_set else ".")
             if style_guide_ok
             else "No usable style guide was provided; use clear UK/EN professional ecommerce tone."
         )
         retention_mode = COPY_RETENTION_MODES[copy_retention]
         copy_retention_writing_rule = retention_mode["instruction"]
+
+        deliverable_names = ", ".join(
+            s["heading"] for s in REPORT_SECTIONS if s["key"] in r_set
+        )
+        work_steps = [
+            "Use WebSearch to research and verify the subject product (manufacturer sources preferred; disclose limits).",
+            "Use WebSearch to find and review exact-match competitor PDPs when available.",
+        ]
+        if "how_it_compares" in c_set:
+            mirror_html = " and HTML" if "html" in r_set else ""
+            summary_why = " and say why in the Research Summary" if "research_summary" in r_set else ""
+            work_steps.append(
+                f"Separately WebSearch alternative products for a possible **How it compares** table. "
+                f"Include that table in the Final WYSIWYG PDP Copy{mirror_html} only if at least three "
+                f"suitable alternatives have verified, comparable specs; otherwise omit it{summary_why}."
+            )
+        work_steps.append(
+            f"Produce ONLY these requested deliverables in order: {deliverable_names}."
+        )
+        work_steps.append(
+            f"During the PDP writing phase ({copy_targets}), actively apply the Customer Style Guide "
+            f"rules above and the Copy retention mode selected for this run."
+        )
+        required_work_block = "\n".join(
+            f"{i}. {step}" for i, step in enumerate(work_steps, start=1)
+        )
 
         user_prompt = f"""
 Please optimize the following Subject PDP URL using the Ecommerce PDP Optimizer skill rules.
@@ -555,11 +799,7 @@ Copy retention writing instruction:
 {copy_retention_writing_rule}
 
 Required work:
-1. Use WebSearch to research and verify the subject product (manufacturer sources preferred; disclose limits).
-2. Use WebSearch to find and review exact-match competitor PDPs when available.
-3. Separately WebSearch alternative products for a possible **How it compares** table. Include that table in the Final WYSIWYG PDP Copy and HTML only if at least three suitable alternatives have verified, comparable specs; otherwise omit it and say why in the Research Summary.
-4. Produce the full deliverable set (Issues, Research Summary, Gap Validation Table, Excluded Content Gaps, WYSIWYG copy, HTML, JSON-LD, Sources).
-5. During the PDP writing phase (sections 5 and 6), actively apply the Customer Style Guide rules above and the Copy retention mode selected for this run.
+{required_work_block}
 
 Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units where applicable unless the style guide says otherwise.
 """
@@ -571,7 +811,11 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
                     provider=provider,
                     model=model,
                     api_key=api_key,
-                    system_prompt=load_system_prompt(copy_retention),
+                    system_prompt=load_system_prompt(
+                        copy_retention=copy_retention,
+                        report_keys=selected_report_keys,
+                        copy_keys=selected_copy_keys,
+                    ),
                     user_prompt=user_prompt,
                 )
                 result_text = result["content"]
@@ -590,6 +834,7 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
                     result_text=result_text,
                     style_guide_note=style_guide_note,
                     copy_retention=copy_retention,
+                    selected_sections=selected_sections,
                     usage=usage,
                 )
                 st.session_state["active_report_id"] = report["id"]
@@ -600,6 +845,7 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
                     "model": model,
                     "model_label": model_label,
                     "copy_retention": copy_retention,
+                    "selected_sections": selected_sections,
                     "usage": usage,
                 }
                 st.success(
@@ -626,7 +872,11 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
         if usage:
             render_run_cost(usage)
         st.subheader("Optimization Report & Assets")
-        render_report_tabs(st.session_state["result_text"], key_prefix="live")
+        render_report_tabs(
+            st.session_state["result_text"],
+            key_prefix="live",
+            selected_sections=meta.get("selected_sections"),
+        )
     else:
         st.info("Enter a Subject PDP URL, choose a model, then click **Optimize PDP**.")
 
@@ -635,8 +885,7 @@ def page_pricing() -> None:
     st.header("Model Pricing")
     st.caption(
         "USD per 1M tokens for models available in this app. "
-        "OpenAI figures use Standard short-context rates; Google figures use paid-tier rates; "
-        "DeepSeek figures use peak cache-miss rates (off-peak is half)."
+        "OpenAI figures use Standard short-context rates; Google figures use paid-tier rates."
     )
     st.dataframe(pricing_rows(), use_container_width=True, hide_index=True)
 
@@ -683,21 +932,12 @@ Fine for quick drafts or checking the pipeline. Weaker for strict source-authori
             """.strip()
         )
 
-    with st.expander("Experimental / optional"):
-        st.markdown(
-            """
-- **DeepSeek · V4.1 Flash** — cheap on paper, but often needs special recovery for this app
-  (plan stubs, skipped tools). Keep optional; do not use as the primary Optimize model.
-            """.strip()
-        )
-
     with st.expander("Practical setup"):
         st.markdown(
             f"""
 1. Leave **{DEFAULT_PROVIDER} · Gemini 4 Hydrogen** as the default for normal runs.
 2. Step up to **Opus 5.5**, **GPT-6 Astra**, or **Gemini 4 Carbon/Argon** for hard PDPs.
 3. Use Luna / Flash / Haiku only for drafts or smoke tests.
-4. Treat DeepSeek as experimental.
 
 Estimated cost on each completed run still depends on tokens used (research/tool context can
 dominate). Compare the pricing table above, then check the run cost metrics after Optimize.
@@ -762,7 +1002,11 @@ def page_saved_reports() -> None:
         f"style guide: {report.get('style_guide_note') or 'None'}"
     )
     render_run_cost(report.get("usage") or {})
-    render_report_tabs(report.get("result_text", ""), key_prefix=f"saved_{selected_id}")
+    render_report_tabs(
+        report.get("result_text", ""),
+        key_prefix=f"saved_{selected_id}",
+        selected_sections=report.get("selected_sections"),
+    )
 
 
 # --- App shell ---
@@ -788,7 +1032,7 @@ with st.sidebar:
     st.divider()
     keys = load_api_keys()
     configured = sum(1 for v in keys.values() if v)
-    st.caption(f"API keys configured: {configured}/4")
+    st.caption(f"API keys configured: {configured}/3")
     st.caption(f"Saved reports: {len(list_reports())}")
     st.caption(f"Models available: {sum(len(v) for v in MODELS.values())}")
 

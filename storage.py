@@ -19,14 +19,13 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 KEYS_PATH = DATA_DIR / "api_keys.json"
 REPORTS_DIR = DATA_DIR / "reports"
 
-KEY_FIELDS = ("openai", "anthropic", "google", "deepseek")
+KEY_FIELDS = ("openai", "anthropic", "google")
 
 # Env var names checked in order for each provider.
 ENV_KEY_MAP: dict[str, tuple[str, ...]] = {
     "openai": ("OPENAI_API_KEY",),
     "anthropic": ("ANTHROPIC_API_KEY",),
     "google": ("GOOGLE_API_KEY", "GOOGLE_AI_API_KEY", "GEMINI_API_KEY"),
-    "deepseek": ("DEEPSEEK_API_KEY",),
 }
 
 _SCHEMA_READY = False
@@ -40,6 +39,7 @@ CREATE TABLE IF NOT EXISTS reports (
   model TEXT,
   style_guide_note TEXT,
   copy_retention TEXT DEFAULT 'retain',
+  selected_sections JSONB,
   title TEXT,
   result_text TEXT NOT NULL,
   usage JSONB NOT NULL DEFAULT '{}'::jsonb
@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS reports (
 
 _MIGRATE_REPORTS_SQL = """
 ALTER TABLE reports
-  ADD COLUMN IF NOT EXISTS copy_retention TEXT DEFAULT 'retain';
+  ADD COLUMN IF NOT EXISTS copy_retention TEXT DEFAULT 'retain',
+  ADD COLUMN IF NOT EXISTS selected_sections JSONB;
 """
 
 
@@ -212,6 +213,20 @@ def _usage_dict(value: Any) -> dict[str, Any]:
     return {}
 
 
+def _sections_dict(value: Any) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, dict) else None
+        except json.JSONDecodeError:
+            return None
+    return None
+
+
 def _list_item_from_row(row: dict[str, Any]) -> dict[str, Any]:
     usage = _usage_dict(row.get("usage"))
     return {
@@ -231,21 +246,23 @@ def _save_report_neon(report: dict[str, Any]) -> None:
     from psycopg2.extras import Json
 
     _ensure_schema()
+    selected_sections = report.get("selected_sections")
     with _connect() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO reports (
                   id, created_at, subject_url, provider, model,
-                  style_guide_note, copy_retention, title, result_text, usage
+                  style_guide_note, copy_retention, selected_sections, title, result_text, usage
                 ) VALUES (
                   %(id)s, %(created_at)s, %(subject_url)s, %(provider)s, %(model)s,
-                  %(style_guide_note)s, %(copy_retention)s, %(title)s, %(result_text)s, %(usage)s
+                  %(style_guide_note)s, %(copy_retention)s, %(selected_sections)s, %(title)s, %(result_text)s, %(usage)s
                 )
                 """,
                 {
                     **report,
                     "copy_retention": report.get("copy_retention") or "retain",
+                    "selected_sections": Json(selected_sections) if selected_sections is not None else None,
                     "usage": Json(report.get("usage") or {}),
                 },
             )
@@ -276,7 +293,7 @@ def _load_report_neon(report_id: str) -> dict[str, Any] | None:
             cur.execute(
                 """
                 SELECT id, created_at, subject_url, provider, model,
-                       style_guide_note, copy_retention, title, result_text, usage
+                       style_guide_note, copy_retention, selected_sections, title, result_text, usage
                 FROM reports
                 WHERE id = %s
                 """,
@@ -295,6 +312,7 @@ def _load_report_neon(report_id: str) -> dict[str, Any] | None:
         "model": data.get("model", ""),
         "style_guide_note": data.get("style_guide_note", ""),
         "copy_retention": data.get("copy_retention") or "retain",
+        "selected_sections": _sections_dict(data.get("selected_sections")),
         "title": data.get("title", ""),
         "result_text": data.get("result_text", ""),
         "usage": _usage_dict(data.get("usage")),
@@ -363,6 +381,7 @@ def save_report(
     result_text: str,
     style_guide_note: str = "",
     copy_retention: str = "retain",
+    selected_sections: dict[str, Any] | None = None,
     usage: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
@@ -375,6 +394,7 @@ def save_report(
         "model": model,
         "style_guide_note": style_guide_note,
         "copy_retention": copy_retention or "retain",
+        "selected_sections": selected_sections,
         "title": _slug_from_url(subject_url),
         "result_text": result_text,
         "usage": usage or {},
