@@ -205,7 +205,7 @@ Use a concise table comparing the subject product with three to four alternative
 - Do not include inline citations in the visible PDP copy. List the official supporting sources in the final **Sources** section.
 - Omit the entire section when fewer than three alternatives meet the research and verification requirements.
 
-Below the table, add a short paragragh that summarizes the comparison, like:  “Compared with the [Subject model], these alternatives offer..." or "Choose the [Subject model] if..."
+Add a final row in the table (expanded across columns) with a short paragragh summarizing the comparison, like:  “Compared with the [Subject model], these alternatives offer..." or "Choose the [Subject model] if..."
 
 Before finalizing, check for unsupported specifications or standards, unverified claims, unsafe setup advice, conflicting conversions, exaggerated application claims, and repetitive content.
 
