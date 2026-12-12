@@ -628,25 +628,40 @@ def render_report_tabs(
         display_wysiwyg = wysiwyg_copy or full_output
         if not wysiwyg_copy:
             st.caption("Section heading not found — showing full report rendered as formatted copy.")
-        st.markdown(display_wysiwyg)
+
+        # Keep downloads above the long rendered copy so they stay visible without scrolling.
+        docx_bytes = None
+        docx_error = None
+        try:
+            docx_bytes = markdown_to_docx_bytes(display_wysiwyg)
+        except Exception as exc:
+            docx_error = str(exc)
+
         dl_docx, dl_md = st.columns(2)
         with dl_docx:
-            st.download_button(
-                label="Download WYSIWYG Copy (.docx)",
-                data=markdown_to_docx_bytes(display_wysiwyg),
-                file_name="pdp_wysiwyg_copy.docx",
-                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                type="primary",
-                key=f"{key_prefix}_dl_wysiwyg_docx",
-            )
+            if docx_bytes is not None:
+                st.download_button(
+                    label="Download .docx",
+                    data=docx_bytes,
+                    file_name="pdp_wysiwyg_copy.docx",
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    type="primary",
+                    width="stretch",
+                    key=f"{key_prefix}_dl_wysiwyg_docx",
+                )
+            else:
+                st.error(f"Could not build .docx: {docx_error}")
         with dl_md:
             st.download_button(
-                label="Download WYSIWYG Copy (.md)",
+                label="Download .md",
                 data=display_wysiwyg,
                 file_name="pdp_wysiwyg_copy.md",
                 mime="text/markdown",
+                width="stretch",
                 key=f"{key_prefix}_dl_wysiwyg",
             )
+
+        st.markdown(display_wysiwyg)
         with st.expander("Plain text (for CMS paste)"):
             st.text_area(
                 "WYSIWYG source",
