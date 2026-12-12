@@ -35,7 +35,14 @@ def load_client(client_id: str) -> dict[str, Any]:
 
     Raises FileNotFoundError or ValueError when the pack is incomplete/invalid.
     """
-    client_dir = CLIENTS_DIR / client_id
+    if not client_id or "/" in client_id or "\\" in client_id or ".." in client_id:
+        raise ValueError(f"Invalid client id: {client_id!r}")
+
+    client_dir = (CLIENTS_DIR / client_id).resolve()
+    try:
+        client_dir.relative_to(CLIENTS_DIR.resolve())
+    except ValueError as exc:
+        raise ValueError(f"Invalid client id: {client_id!r}") from exc
     if not client_dir.is_dir():
         raise FileNotFoundError(f"Client pack not found: {client_id}")
 

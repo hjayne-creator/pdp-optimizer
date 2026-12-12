@@ -195,11 +195,19 @@ def estimate_cost(
     model: str,
     input_tokens: int,
     output_tokens: int,
+    cached_input_tokens: int = 0,
 ) -> float | None:
-    """Estimate USD cost from token counts using catalog standard/paid rates."""
+    """Estimate USD cost from token counts using catalog standard/paid rates.
+
+    Cached input tokens are still billed at the full catalog input rate here
+    (provider cache discounts vary and are excluded from the estimate).
+    """
     info = get_model(provider, model)
     if not info:
         return None
+    # cached_input_tokens is accepted for caller symmetry; cache discounts are excluded.
+    if cached_input_tokens < 0:
+        cached_input_tokens = 0
     return (
         (input_tokens / 1_000_000) * float(info["input_per_mtok"])
         + (output_tokens / 1_000_000) * float(info["output_per_mtok"])
@@ -225,8 +233,12 @@ def generate(
 ) -> dict[str, Any]:
     """Generate text and return content plus usage/cost metadata."""
     if not api_key:
-        raise ValueError(f"No API key saved for {provider}. Add one under API Keys.")
+        raise ValueError(
+            f"No API key configured for {provider}. "
+            "Set the provider key in environment variables or Streamlit secrets."
+        )
 
+    research_note = ""
     if provider == "OpenAI":
         content, usage = _generate_openai(model, api_key, system_prompt, user_prompt, temperature)
     elif provider == "Anthropic":
@@ -236,22 +248,35 @@ def generate(
     else:
         raise ValueError(f"Unsupported provider: {provider}")
 
+    research_note = str(usage.pop("research_note", "") or "")
     input_tokens = int(usage.get("input_tokens") or 0)
     output_tokens = int(usage.get("output_tokens") or 0)
+    cached_input_tokens = int(usage.get("cached_input_tokens") or 0)
     cost = estimate_cost(
         provider=provider,
         model=model,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
+        cached_input_tokens=cached_input_tokens,
     )
+    pricing_note = (
+        "Estimated from standard/paid catalog rates; excludes cache discounts "
+        "and long-context surcharges."
+    )
+    if cached_input_tokens:
+        pricing_note += (
+            f" Includes {cached_input_tokens:,} cached input tokens billed at full input rate "
+            "(actual cache discount not applied)."
+        )
     return {
         "content": content,
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "total_tokens": int(usage.get("total_tokens") or (input_tokens + output_tokens)),
-        "cached_input_tokens": int(usage.get("cached_input_tokens") or 0),
+        "cached_input_tokens": cached_input_tokens,
         "cost_usd": cost,
-        "pricing_note": "Estimated from standard/paid catalog rates; excludes cache discounts and long-context surcharges.",
+        "pricing_note": pricing_note,
+        "research_note": research_note,
     }
 
 
@@ -261,16 +286,81 @@ def _openai_supports_temperature(model: str) -> bool:
     return not model.startswith(blocked_prefixes)
 
 
+def _openai_is_fatal_error(exc: BaseException) -> bool:
+    """True for auth, billing, rate-limit, and not-found errors that must not be swallowed."""
+    try:
+        from openai import (
+            APIStatusError,
+            AuthenticationError,
+            NotFoundError,
+            PermissionDeniedError,
+            RateLimitError,
+        )
+
+        if isinstance(
+            exc,
+            (AuthenticationError, PermissionDeniedError, RateLimitError, NotFoundError),
+        ):
+            return True
+        if isinstance(exc, APIStatusError):
+            status = getattr(exc, "status_code", None)
+            if status in {401, 403, 404, 429}:
+                return True
+            # 400 with clear model/param issues should surface, not silently fall back.
+            if status == 400:
+                message = str(exc).lower()
+                if any(
+                    token in message
+                    for token in ("invalid_api_key", "incorrect api key", "model", "does not exist")
+                ):
+                    return True
+    except ImportError:
+        pass
+
+    message = str(exc).lower()
+    return any(
+        token in message
+        for token in (
+            "invalid_api_key",
+            "incorrect api key",
+            "authentication",
+            "unauthorized",
+            "permission",
+            "insufficient_quota",
+            "rate limit",
+            "model_not_found",
+            "does not exist",
+        )
+    )
+
+
+def _openai_is_web_search_unavailable(exc: BaseException) -> bool:
+    """True when Responses/web_search tooling is unavailable for this account/model."""
+    message = str(exc).lower()
+    needles = (
+        "web_search",
+        "web search",
+        "tools are not supported",
+        "tool type",
+        "unsupported tool",
+        "not supported",
+        "unknown tool",
+        "responses",
+    )
+    return any(token in message for token in needles)
+
+
 def _generate_openai(
     model: str,
     api_key: str,
     system_prompt: str,
     user_prompt: str,
     temperature: float,
-) -> tuple[str, dict[str, int]]:
+) -> tuple[str, dict[str, Any]]:
     from openai import OpenAI
 
     client = OpenAI(api_key=api_key)
+    research_note = ""
 
     # Prefer Responses API with web_search so the model can research live pages.
     try:
@@ -298,10 +388,22 @@ def _generate_openai(
             "output_tokens": output_tokens,
             "total_tokens": total_tokens,
             "cached_input_tokens": cached,
+            "research_note": research_note,
         }
-    except Exception:
-        # Fall back to chat completions if Responses/web_search is unavailable.
-        pass
+    except Exception as exc:
+        if _openai_is_fatal_error(exc):
+            raise
+        if not _openai_is_web_search_unavailable(exc):
+            # Unexpected Responses failure: still fall back, but tell the caller.
+            research_note = (
+                "OpenAI Responses/web_search failed; continued with Chat Completions "
+                f"(no live web search). Detail: {exc}"
+            )
+        else:
+            research_note = (
+                "OpenAI web_search unavailable for this model/account; "
+                "continued with Chat Completions (no live web search)."
+            )
 
     kwargs: dict[str, Any] = {
         "model": model,
@@ -331,6 +433,7 @@ def _generate_openai(
         "output_tokens": output_tokens,
         "total_tokens": total_tokens,
         "cached_input_tokens": cached,
+        "research_note": research_note,
     }
 
 
@@ -349,7 +452,7 @@ def _generate_anthropic(
     system_prompt: str,
     user_prompt: str,
     _temperature: float,
-) -> tuple[str, dict[str, int]]:
+) -> tuple[str, dict[str, Any]]:
     """Call Anthropic Messages API. Sampling params are intentionally unused:
     SDK 1+/API 2026-10-21 removed temperature/top_p/top_k from create().
 
@@ -448,6 +551,7 @@ def _generate_anthropic(
         "output_tokens": output_tokens,
         "total_tokens": input_tokens + output_tokens,
         "cached_input_tokens": cached,
+        "research_note": "",
     }
 
 
@@ -512,7 +616,7 @@ def _generate_google(
     system_prompt: str,
     user_prompt: str,
     temperature: float,
-) -> tuple[str, dict[str, int]]:
+) -> tuple[str, dict[str, Any]]:
     from google import genai
     from google.genai import types
 
@@ -533,18 +637,36 @@ def _generate_google(
 
     response = None
     content = ""
+    research_note = ""
+    used_search = False
     # Search grounding can "succeed" with finish_reason=STOP and empty text.
     # Retry without tools when that happens (common on hosted Streamlit).
     try:
         response = _call(use_search=True)
         content = _extract_gemini_text(response)
-    except Exception:
+        if content:
+            used_search = True
+        else:
+            research_note = (
+                "Google Search grounding returned no visible text; "
+                "continued without grounding. "
+                f"Diagnostics: {_gemini_empty_detail(response)}"
+            )
+    except Exception as exc:
         response = None
         content = ""
+        research_note = (
+            "Google Search grounding unavailable; continued without grounding. "
+            f"Detail: {exc}"
+        )
 
     if not content:
         response = _call(use_search=False)
         content = _extract_gemini_text(response)
+        if not research_note:
+            research_note = (
+                "Google Search grounding unavailable; continued without grounding."
+            )
 
     if not content:
         raise RuntimeError(
@@ -565,4 +687,5 @@ def _generate_google(
         "output_tokens": output_tokens,
         "total_tokens": total_tokens,
         "cached_input_tokens": cached,
+        "research_note": "" if used_search else research_note,
     }

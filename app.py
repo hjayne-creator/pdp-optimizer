@@ -2,6 +2,7 @@ import re
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import streamlit as st
@@ -30,7 +31,6 @@ from storage import (
     list_reports,
     load_api_keys,
     load_report,
-    save_api_keys,
     save_report,
 )
 
@@ -50,6 +50,22 @@ def format_created_at(value: str) -> str:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(PACIFIC).strftime("%Y-%m-%d %H:%M:%S %Z")
+
+
+def is_valid_http_url(value: str) -> bool:
+    """Return True for absolute http(s) URLs with a network location."""
+    text = (value or "").strip()
+    if not text:
+        return False
+    parsed = urlparse(text)
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+
+def get_cached_reports(*, refresh: bool = False) -> list:
+    """List reports once per session unless explicitly refreshed after save/delete."""
+    if refresh or "reports_cache" not in st.session_state:
+        st.session_state["reports_cache"] = list_reports()
+    return st.session_state["reports_cache"]
 
 
 COPY_RETENTION_MODES = {
@@ -537,8 +553,6 @@ def load_system_prompt(
 
 def extract_section(text: str, *aliases: str) -> str:
     """Pull a named section from the model report using heading aliases."""
-    import re
-
     if not text:
         return ""
 
@@ -565,8 +579,6 @@ def extract_section(text: str, *aliases: str) -> str:
 
 def strip_code_fence(text: str) -> str:
     """Remove surrounding markdown code fences if present."""
-    import re
-
     if not text:
         return ""
     fenced = re.search(r"```(?:\w+)?\s*\n([\s\S]*?)\n```", text.strip())
@@ -592,6 +604,9 @@ def render_run_cost(usage: dict) -> None:
         extras.append(note)
     if extras:
         st.caption(" · ".join(extras))
+    research_note = (usage.get("research_note") or "").strip()
+    if research_note:
+        st.warning(research_note)
 
 
 def render_report_tabs(
@@ -739,59 +754,6 @@ def render_report_tabs(
                 st.info("Not included or could not locate research sections.")
 
 
-def page_api_keys() -> None:
-    st.header("API Keys")
-    st.caption(
-        "Precedence: values saved here (local file) → environment variables → Streamlit secrets. "
-        "For a shared deploy, set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and "
-        "`GOOGLE_API_KEY` (or `GEMINI_API_KEY`) in the host env / "
-        "Streamlit secrets so every teammate gets them."
-    )
-
-    saved = load_api_keys()
-    with st.form("api_keys_form"):
-        openai_key = st.text_input(
-            "OpenAI API Key",
-            value=saved.get("openai", ""),
-            type="password",
-            help="Used for GPT models. Env: OPENAI_API_KEY",
-        )
-        anthropic_key = st.text_input(
-            "Anthropic API Key",
-            value=saved.get("anthropic", ""),
-            type="password",
-            help="Used for Claude models. Env: ANTHROPIC_API_KEY",
-        )
-        google_key = st.text_input(
-            "Google AI API Key",
-            value=saved.get("google", ""),
-            type="password",
-            help="Used for Gemini models. Env: GOOGLE_API_KEY or GEMINI_API_KEY",
-        )
-        submitted = st.form_submit_button("Save keys", type="primary")
-
-    if submitted:
-        save_api_keys({
-            "openai": openai_key,
-            "anthropic": anthropic_key,
-            "google": google_key,
-        })
-        st.success("API keys saved locally for this machine.")
-
-    status = load_api_keys()
-    cols = st.columns(3)
-    for col, (label, field) in zip(cols, [
-        ("OpenAI", "openai"),
-        ("Anthropic", "anthropic"),
-        ("Google", "google"),
-    ]):
-        with col:
-            if status.get(field):
-                st.success(f"{label}: configured")
-            else:
-                st.warning(f"{label}: missing")
-
-
 def _client_labels(client_ids: list[str]) -> dict[str, str]:
     labels: dict[str, str] = {}
     for cid in client_ids:
@@ -831,8 +793,8 @@ def select_client(help_text: str = "") -> tuple[str, dict] | tuple[None, None]:
 def page_brand_pack() -> None:
     st.header("Brand Pack")
     st.caption(
-        "Read-only view of the active client pack. Edit files locally under `clients/<id>/` "
-        "and redeploy to update production."
+        "Read-only view of the active client pack. Edit files locally, then ask Houston to "
+        "change and redeploy to update production."
     )
 
     client_id, client_pack = select_client(
@@ -874,7 +836,10 @@ def page_new_run() -> None:
     providers = list(MODELS.keys())
     available = [p for p in providers if keys.get(PROVIDER_KEY_MAP[p])]
     if not available:
-        st.warning("No API keys configured yet.")
+        st.warning(
+            "No API keys configured. Set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and/or "
+            "`GOOGLE_API_KEY` (or `GEMINI_API_KEY`) in the environment or Streamlit secrets."
+        )
         return
 
     client_id, client_pack = select_client()
@@ -947,7 +912,7 @@ def page_new_run() -> None:
     )
     st.caption(COPY_RETENTION_MODES[copy_retention]["help"])
 
-    with st.expander("Report sections (uncheck to reduce tokens-lower cost)", expanded=False):
+    with st.expander("Report sections (uncheck to reduce tokens / lower cost)", expanded=False):
         sec_col_a, sec_col_b = st.columns(2)
         selected_report_keys: list[str] = []
         with sec_col_a:
@@ -980,8 +945,8 @@ def page_new_run() -> None:
     run_button = st.button("🚀 Optimize PDP", type="primary")
 
     if run_button:
-        if not subject_url:
-            st.error("Please provide a valid Subject PDP URL.")
+        if not is_valid_http_url(subject_url):
+            st.error("Please provide a valid Subject PDP URL (http:// or https://).")
             return
 
         selected_report_keys, selected_copy_keys = _normalize_selected_sections(
@@ -991,11 +956,8 @@ def page_new_run() -> None:
             "report": selected_report_keys,
             "copy": selected_copy_keys,
         }
-        r_set = set(selected_report_keys)
-        c_set = set(selected_copy_keys)
 
         pack_style_guide = (client_pack.get("style_guide") or "").strip()
-        style_guide_ok = False
         if style_guide_file is not None:
             style_guide_content, style_guide_note, style_guide_ok = read_style_guide(style_guide_file)
             if style_guide_ok:
@@ -1008,7 +970,6 @@ def page_new_run() -> None:
                 if pack_style_guide:
                     style_guide_content = pack_style_guide
                     style_guide_note = f"clients/{client_id}/style-guide.md (upload failed)"
-                    style_guide_ok = True
                 else:
                     style_guide_content = (
                         f"No usable style guide. Default to {locale_tone}."
@@ -1017,7 +978,6 @@ def page_new_run() -> None:
         elif pack_style_guide:
             style_guide_content = pack_style_guide
             style_guide_note = f"clients/{client_id}/style-guide.md"
-            style_guide_ok = True
             st.caption(
                 f"Using client pack style guide `{style_guide_note}` "
                 f"({len(style_guide_content):,} characters)."
@@ -1026,77 +986,23 @@ def page_new_run() -> None:
             style_guide_content = f"No custom style guide. Default to {locale_tone}."
             style_guide_note = "None"
 
-        copy_targets = (
-            "Final WYSIWYG PDP Copy and HTML PDP Copy"
-            if "html" in r_set
-            else "Final WYSIWYG PDP Copy"
-        )
-        style_guide_writing_rule = (
-            f"Apply the Customer Style Guide / Brand Rules below as the authority for voice, tone, "
-            f"terminology, structure, and presentation when writing {copy_targets}. "
-            "If the guide conflicts with the default section list, follow the guide"
-            + (" and note the deviation in the Research Summary." if "research_summary" in r_set else ".")
-            if style_guide_ok
-            else f"No usable style guide was provided; use {locale_tone}."
-        )
         retention_mode = COPY_RETENTION_MODES[copy_retention]
-        copy_retention_writing_rule = retention_mode["instruction"]
-
-        deliverable_names = ", ".join(
-            s["heading"] for s in REPORT_SECTIONS if s["key"] in r_set
-        )
-        work_steps = [
-            "Use WebSearch to research and verify the subject product (manufacturer sources preferred; disclose limits).",
-            "Use WebSearch to find and review exact-match competitor PDPs when available.",
-        ]
-        if "how_it_compares" in c_set:
-            mirror_html = " and HTML" if "html" in r_set else ""
-            summary_why = " and say why in the Research Summary" if "research_summary" in r_set else ""
-            work_steps.append(
-                f"Separately WebSearch alternative products for a possible **How it compares** table. "
-                f"Include that table in the Final WYSIWYG PDP Copy{mirror_html} only if at least three "
-                f"suitable alternatives have verified, comparable specs; otherwise omit it{summary_why}."
-            )
-        work_steps.append(
-            f"Produce ONLY these requested deliverables in order: {deliverable_names}."
-        )
-        work_steps.append(
-            f"During the PDP writing phase ({copy_targets}), actively apply the Customer Style Guide "
-            f"rules above and the Copy retention mode selected for this run."
-        )
-        required_work_block = "\n".join(
-            f"{i}. {step}" for i, step in enumerate(work_steps, start=1)
-        )
-
         blacklist = client_cfg.get("blacklist") or []
-        blacklist_note = (
-            f"Local site blacklist for this client: {', '.join(blacklist)}."
-            if blacklist
-            else "No local site blacklist entries for this client."
-        )
+        # Standing rules (retention, delivery format, blacklist, brand rules) live in the
+        # system prompt. Keep the user message to run-specific inputs only.
         user_prompt = f"""
 Please optimize the following Subject PDP URL using the Ecommerce PDP Optimizer skill rules
 and the active client brand pack.
 
 Client: {client_cfg['display_name']} ({client_id})
-Subject PDP URL: {subject_url}
+Subject PDP URL: {subject_url.strip()}
 
-Customer Style Guide / Brand Rules:
+Customer Style Guide for this run:
 {style_guide_content}
 
-Style guide writing instruction:
-{style_guide_writing_rule}
-
-Copy retention mode: {retention_mode["short"]}
-Copy retention writing instruction:
-{copy_retention_writing_rule}
-
-Required work:
-{required_work_block}
-
-Buyer-focused, neutral, no unsupported marketing claims. {units_pref}.
-{blacklist_note}
-"""
+Copy retention mode for this run: {retention_mode["short"]}
+{units_pref}.
+""".strip()
         api_key = keys.get(PROVIDER_KEY_MAP[provider], "")
         model_label = selected["label"] if selected else model
         with st.spinner(f"Running {model_label}… analyzing page and generating assets…"):
@@ -1123,9 +1029,10 @@ Buyer-focused, neutral, no unsupported marketing claims. {units_pref}.
                     "cached_input_tokens": result.get("cached_input_tokens", 0),
                     "cost_usd": result.get("cost_usd"),
                     "pricing_note": result.get("pricing_note", ""),
+                    "research_note": result.get("research_note", ""),
                 }
                 report = save_report(
-                    subject_url=subject_url,
+                    subject_url=subject_url.strip(),
                     provider=provider,
                     model=model,
                     result_text=result_text,
@@ -1135,10 +1042,11 @@ Buyer-focused, neutral, no unsupported marketing claims. {units_pref}.
                     selected_sections=selected_sections,
                     usage=usage,
                 )
+                get_cached_reports(refresh=True)
                 st.session_state["active_report_id"] = report["id"]
                 st.session_state["result_text"] = result_text
                 st.session_state["result_meta"] = {
-                    "subject_url": subject_url,
+                    "subject_url": subject_url.strip(),
                     "provider": provider,
                     "model": model,
                     "model_label": model_label,
@@ -1260,7 +1168,7 @@ dominate). Compare the pricing table above, then check the run cost metrics afte
 
 def page_saved_reports() -> None:
     st.header("Saved Reports")
-    reports = list_reports()
+    reports = get_cached_reports()
     if not reports:
         st.info("No saved reports yet. Run an optimization to create one.")
         return
@@ -1279,13 +1187,27 @@ def page_saved_reports() -> None:
         index=0,
     )
 
-    if st.button("Delete selected report"):
-        delete_report(selected_id)
-        if st.session_state.get("active_report_id") == selected_id:
-            st.session_state.pop("result_text", None)
-            st.session_state.pop("result_meta", None)
-            st.session_state.pop("active_report_id", None)
-        st.success("Report deleted.")
+    pending_delete = st.session_state.get("confirm_delete_id")
+    if pending_delete == selected_id:
+        st.warning("Permanently delete this report? This cannot be undone.")
+        confirm_col, cancel_col = st.columns(2)
+        with confirm_col:
+            if st.button("Confirm delete", type="primary", key="confirm_delete_btn"):
+                delete_report(selected_id)
+                if st.session_state.get("active_report_id") == selected_id:
+                    st.session_state.pop("result_text", None)
+                    st.session_state.pop("result_meta", None)
+                    st.session_state.pop("active_report_id", None)
+                st.session_state.pop("confirm_delete_id", None)
+                get_cached_reports(refresh=True)
+                st.success("Report deleted.")
+                st.rerun()
+        with cancel_col:
+            if st.button("Cancel", key="cancel_delete_btn"):
+                st.session_state.pop("confirm_delete_id", None)
+                st.rerun()
+    elif st.button("Delete selected report"):
+        st.session_state["confirm_delete_id"] = selected_id
         st.rerun()
 
     report = load_report(selected_id)
@@ -1338,8 +1260,8 @@ with st.sidebar:
     st.divider()
     keys = load_api_keys()
     configured = sum(1 for v in keys.values() if v)
-    st.caption(f"API keys configured: {configured}/3")
-    st.caption(f"Saved reports: {len(list_reports())}")
+    st.caption(f"API keys configured: {configured}/3 (env / secrets)")
+    st.caption(f"Saved reports: {len(get_cached_reports())}")
     st.caption(f"Models available: {sum(len(v) for v in MODELS.values())}")
 
 if nav == "Saved Reports":

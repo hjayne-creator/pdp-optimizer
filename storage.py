@@ -1,4 +1,4 @@
-"""Persistence for API keys and optimization reports.
+"""Persistence for API keys (env / secrets) and optimization reports.
 
 Reports use Neon Postgres when a connection URL is configured
 (Streamlit secrets / env). Otherwise they fall back to local JSON files.
@@ -16,7 +16,6 @@ from typing import Any
 from urllib.parse import urlparse
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
-KEYS_PATH = DATA_DIR / "api_keys.json"
 REPORTS_DIR = DATA_DIR / "reports"
 
 KEY_FIELDS = ("openai", "anthropic", "google")
@@ -103,30 +102,12 @@ def _from_secrets(field: str) -> str:
     return ""
 
 
-def _from_file() -> dict[str, str]:
-    if not KEYS_PATH.exists():
-        return {k: "" for k in KEY_FIELDS}
-    try:
-        raw = json.loads(KEYS_PATH.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return {k: "" for k in KEY_FIELDS}
-    return {k: str(raw.get(k, "") or "") for k in KEY_FIELDS}
-
-
 def load_api_keys() -> dict[str, str]:
-    """Load keys with precedence: local file → env vars → Streamlit secrets."""
-    _ensure_dirs()
-    file_keys = _from_file()
+    """Load keys with precedence: environment variables → Streamlit secrets."""
     return {
-        k: (file_keys.get(k) or _from_env(k) or _from_secrets(k) or "")
+        k: (_from_env(k) or _from_secrets(k) or "")
         for k in KEY_FIELDS
     }
-
-
-def save_api_keys(keys: dict[str, str]) -> None:
-    _ensure_dirs()
-    payload = {k: (keys.get(k) or "").strip() for k in KEY_FIELDS}
-    KEYS_PATH.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
 def _slug_from_url(url: str) -> str:

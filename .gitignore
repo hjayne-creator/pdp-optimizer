@@ -1,5 +1,5 @@
 # Local secrets and saved runs
-data/api_keys.json
+data/api_keys.json  # legacy; keys now come from env / Streamlit secrets
 data/reports/
 
 # Python / env
