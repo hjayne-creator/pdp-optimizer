@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS reports (
   subject_url TEXT NOT NULL,
   provider TEXT,
   model TEXT,
+  client_id TEXT,
   style_guide_note TEXT,
   copy_retention TEXT DEFAULT 'retain',
   selected_sections JSONB,
@@ -49,7 +50,8 @@ CREATE TABLE IF NOT EXISTS reports (
 _MIGRATE_REPORTS_SQL = """
 ALTER TABLE reports
   ADD COLUMN IF NOT EXISTS copy_retention TEXT DEFAULT 'retain',
-  ADD COLUMN IF NOT EXISTS selected_sections JSONB;
+  ADD COLUMN IF NOT EXISTS selected_sections JSONB,
+  ADD COLUMN IF NOT EXISTS client_id TEXT;
 """
 
 
@@ -236,6 +238,7 @@ def _list_item_from_row(row: dict[str, Any]) -> dict[str, Any]:
         "provider": row.get("provider", ""),
         "model": row.get("model", ""),
         "title": row.get("title", ""),
+        "client_id": row.get("client_id") or "",
         "style_guide_note": row.get("style_guide_note", ""),
         "copy_retention": row.get("copy_retention") or "retain",
         "cost_usd": usage.get("cost_usd"),
@@ -252,10 +255,10 @@ def _save_report_neon(report: dict[str, Any]) -> None:
             cur.execute(
                 """
                 INSERT INTO reports (
-                  id, created_at, subject_url, provider, model,
+                  id, created_at, subject_url, provider, model, client_id,
                   style_guide_note, copy_retention, selected_sections, title, result_text, usage
                 ) VALUES (
-                  %(id)s, %(created_at)s, %(subject_url)s, %(provider)s, %(model)s,
+                  %(id)s, %(created_at)s, %(subject_url)s, %(provider)s, %(model)s, %(client_id)s,
                   %(style_guide_note)s, %(copy_retention)s, %(selected_sections)s, %(title)s, %(result_text)s, %(usage)s
                 )
                 """,
@@ -275,7 +278,7 @@ def _list_reports_neon() -> list[dict[str, Any]]:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT id, created_at, subject_url, provider, model,
+                SELECT id, created_at, subject_url, provider, model, client_id,
                        title, style_guide_note, copy_retention, usage
                 FROM reports
                 ORDER BY created_at DESC
@@ -292,7 +295,7 @@ def _load_report_neon(report_id: str) -> dict[str, Any] | None:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT id, created_at, subject_url, provider, model,
+                SELECT id, created_at, subject_url, provider, model, client_id,
                        style_guide_note, copy_retention, selected_sections, title, result_text, usage
                 FROM reports
                 WHERE id = %s
@@ -310,6 +313,7 @@ def _load_report_neon(report_id: str) -> dict[str, Any] | None:
         "subject_url": data.get("subject_url", ""),
         "provider": data.get("provider", ""),
         "model": data.get("model", ""),
+        "client_id": data.get("client_id") or "",
         "style_guide_note": data.get("style_guide_note", ""),
         "copy_retention": data.get("copy_retention") or "retain",
         "selected_sections": _sections_dict(data.get("selected_sections")),
@@ -379,6 +383,7 @@ def save_report(
     provider: str,
     model: str,
     result_text: str,
+    client_id: str = "",
     style_guide_note: str = "",
     copy_retention: str = "retain",
     selected_sections: dict[str, Any] | None = None,
@@ -392,6 +397,7 @@ def save_report(
         "subject_url": subject_url,
         "provider": provider,
         "model": model,
+        "client_id": client_id or "",
         "style_guide_note": style_guide_note,
         "copy_retention": copy_retention or "retain",
         "selected_sections": selected_sections,

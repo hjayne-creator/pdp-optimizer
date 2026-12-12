@@ -6,6 +6,12 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from clients import (
+    list_client_ids,
+    load_client,
+    locale_tone_label,
+    units_preference_label,
+)
 from llm import (
     DEFAULT_MODEL,
     DEFAULT_PROVIDER,
@@ -30,6 +36,7 @@ from storage import (
 
 SKILL_PATH = Path(__file__).resolve().parent / "SKILL.md"
 PACIFIC = ZoneInfo("America/Los_Angeles")
+DEFAULT_CLIENT_ID = "sgs"
 
 
 def format_created_at(value: str) -> str:
@@ -51,7 +58,7 @@ COPY_RETENTION_MODES = {
         "short": "Retain & light-edit",
         "help": (
             "Keep accurate, useful subject-page overview and feature copy. "
-            "Light-edit only (spelling, units, EN/UK English, product-led voice, fluff removal). "
+            "Light-edit only (spelling, units, client locale/voice, fluff removal). "
             "Expand only for validated gaps — do not wholesale-rewrite good copy."
         ),
         "instruction": (
@@ -59,8 +66,8 @@ COPY_RETENTION_MODES = {
             "- Prefer retaining accurate, useful subject-page copy over rewriting it.\n"
             "- **Retain** useful overview prose and feature bullets from the subject catalog when "
             "they are product-specific and verified.\n"
-            "- **Light-edit only** where needed: spelling, units, EN/UK English, product-led voice, "
-            "and removal of fluff or unsupported claims.\n"
+            "- **Light-edit only** where needed: spelling, units, locale/voice from the client "
+            "brand rules and style guide, and removal of fluff or unsupported claims.\n"
             "- **Expand** only for validated gaps and clearer feature-to-benefit wording; "
             "do not wholesale-rewrite good copy."
         ),
@@ -217,6 +224,7 @@ def build_delivery_instructions(
     copy_retention: str = "retain",
     report_keys: list[str] | None = None,
     copy_keys: list[str] | None = None,
+    locale_tone: str = "clear professional ecommerce tone",
 ) -> str:
     """Build dynamic Streamlit delivery instructions for the selected sections."""
     r_keys, c_keys = _normalize_selected_sections(report_keys, copy_keys)
@@ -279,7 +287,7 @@ def build_delivery_instructions(
         f"- Apply it throughout {copy_targets}.\n"
         "- If the style guide conflicts with the default visible-copy structure above, follow the style guide"
         + (" and note the deviation in the Research Summary." if "research_summary" in r_set else ".")
-        + "\n- Do not invent style rules that are not in the guide. If no style guide is provided, use clear UK/EN professional ecommerce tone."
+        + f"\n- Do not invent style rules that are not in the guide. If no style guide is provided, use {locale_tone}."
     )
 
     mode = COPY_RETENTION_MODES.get(copy_retention) or COPY_RETENTION_MODES["retain"]
@@ -341,20 +349,20 @@ def read_style_guide(uploaded_file) -> tuple[str, str, bool]:
             content = "\n".join(parts).strip()
         else:
             return (
-                "Unsupported style guide format. Default to clear UK/EN professional ecommerce tone.",
+                "Unsupported style guide format.",
                 f"{name} (unsupported type)",
                 False,
             )
     except Exception as exc:
         return (
-            "Could not parse uploaded style guide. Default to clear UK/EN professional ecommerce tone.",
+            "Could not parse uploaded style guide.",
             f"{name} (parse failed: {exc})",
             False,
         )
 
     if not content:
         return (
-            "Uploaded style guide was empty after parsing. Default to clear UK/EN professional ecommerce tone.",
+            "Uploaded style guide was empty after parsing.",
             f"{name} (empty)",
             False,
         )
@@ -483,8 +491,11 @@ def load_system_prompt(
     copy_retention: str = "retain",
     report_keys: list[str] | None = None,
     copy_keys: list[str] | None = None,
+    brand_rules: str = "",
+    locale_tone: str = "clear professional ecommerce tone",
+    blacklist: list[str] | None = None,
 ) -> str:
-    """Load SKILL.md as the authoritative system prompt, plus delivery format."""
+    """Load SKILL.md + client brand rules as the system prompt, plus delivery format."""
     skill_text = ""
     if SKILL_PATH.exists():
         raw = SKILL_PATH.read_text(encoding="utf-8")
@@ -498,12 +509,30 @@ def load_system_prompt(
             "You are an expert Ecommerce PDP Optimizer. Research, validate, and improve "
             "ecommerce PDP copy with strict source-authority rules. Never fabricate specs."
         )
+
+    parts = [skill_text]
+    if brand_rules.strip():
+        parts.append(
+            "## Active client brand rules\n\n"
+            "These rules override the core skill wherever they conflict "
+            "(title formula, locale, section emphasis, comparison policy, claim constraints).\n\n"
+            f"{brand_rules.strip()}"
+        )
+    if blacklist:
+        domains = ", ".join(blacklist)
+        parts.append(
+            "## Local site blacklist\n\n"
+            f"Do not open or cite these domains as competitor or research sources: {domains}."
+        )
+
     delivery = build_delivery_instructions(
         copy_retention=copy_retention,
         report_keys=report_keys,
         copy_keys=copy_keys,
+        locale_tone=locale_tone,
     )
-    return f"{skill_text}\n\n{delivery}"
+    parts.append(delivery)
+    return "\n\n".join(parts)
 
 
 def extract_section(text: str, *aliases: str) -> str:
@@ -773,6 +802,41 @@ def page_new_run() -> None:
         st.warning("No API keys configured yet.")
         return
 
+    client_ids = list_client_ids()
+    if not client_ids:
+        st.error("No client packs found under `clients/`. Add at least one pack to continue.")
+        return
+
+    client_labels: dict[str, str] = {}
+    for cid in client_ids:
+        try:
+            client_labels[cid] = load_client(cid)["config"]["display_name"]
+        except (FileNotFoundError, ValueError, OSError):
+            client_labels[cid] = cid
+
+    default_client = DEFAULT_CLIENT_ID if DEFAULT_CLIENT_ID in client_ids else client_ids[0]
+    client_id = st.selectbox(
+        "Client",
+        options=client_ids,
+        index=client_ids.index(default_client),
+        format_func=lambda cid: client_labels.get(cid, cid),
+        help="Loads brand rules and the default style guide from clients/<id>/.",
+    )
+    try:
+        client_pack = load_client(client_id)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        st.error(f"Could not load client pack `{client_id}`: {exc}")
+        return
+
+    client_cfg = client_pack["config"]
+    locale_tone = locale_tone_label(client_cfg["locale"])
+    units_pref = units_preference_label(client_cfg["units"])
+    st.caption(
+        f"{client_cfg['display_name']} · locale `{client_cfg['locale']}` · "
+        f"units `{client_cfg['units']}`"
+        + (f" · `{client_cfg['site_domain']}`" if client_cfg.get("site_domain") else "")
+    )
+
     col_a, col_b = st.columns(2)
     with col_a:
         provider_index = (
@@ -806,15 +870,19 @@ def page_new_run() -> None:
             + f" · [source]({PRICING_SOURCES.get(provider, '#')})"
         )
 
+    url_placeholder = client_cfg.get("example_pdp") or "https://www.example.com/product-page"
     subject_url = st.text_input(
         "Subject PDP URL",
-        placeholder="https://www.example.com/product-page",
+        placeholder=url_placeholder,
         help="The product page you want to audit and optimize.",
     )
     style_guide_file = st.file_uploader(
-        "Customer Style Guide (Optional)",
+        "Customer Style Guide (Optional override)",
         type=["txt", "md", "docx"],
-        help="Upload the brand voice rules or style guide document.",
+        help=(
+            "Optional. If omitted, the client pack style guide is used. "
+            "An upload replaces the pack style guide for this run only."
+        ),
     )
     copy_retention = st.radio(
         "Copy retention",
@@ -873,17 +941,36 @@ def page_new_run() -> None:
         r_set = set(selected_report_keys)
         c_set = set(selected_copy_keys)
 
+        pack_style_guide = (client_pack.get("style_guide") or "").strip()
         style_guide_ok = False
         if style_guide_file is not None:
             style_guide_content, style_guide_note, style_guide_ok = read_style_guide(style_guide_file)
             if style_guide_ok:
-                st.caption(f"Style guide loaded: `{style_guide_note}` ({len(style_guide_content):,} characters).")
+                st.caption(
+                    f"Style guide override loaded: `{style_guide_note}` "
+                    f"({len(style_guide_content):,} characters)."
+                )
             else:
-                st.warning(f"Style guide not applied: {style_guide_note}")
-        else:
-            style_guide_content = (
-                "No custom style guide uploaded. Default to clear UK/EN professional ecommerce tone."
+                st.warning(f"Uploaded style guide not applied: {style_guide_note}")
+                if pack_style_guide:
+                    style_guide_content = pack_style_guide
+                    style_guide_note = f"clients/{client_id}/style-guide.md (upload failed)"
+                    style_guide_ok = True
+                else:
+                    style_guide_content = (
+                        f"No usable style guide. Default to {locale_tone}."
+                    )
+                    style_guide_note = "None"
+        elif pack_style_guide:
+            style_guide_content = pack_style_guide
+            style_guide_note = f"clients/{client_id}/style-guide.md"
+            style_guide_ok = True
+            st.caption(
+                f"Using client pack style guide `{style_guide_note}` "
+                f"({len(style_guide_content):,} characters)."
             )
+        else:
+            style_guide_content = f"No custom style guide. Default to {locale_tone}."
             style_guide_note = "None"
 
         copy_targets = (
@@ -897,7 +984,7 @@ def page_new_run() -> None:
             "If the guide conflicts with the default section list, follow the guide"
             + (" and note the deviation in the Research Summary." if "research_summary" in r_set else ".")
             if style_guide_ok
-            else "No usable style guide was provided; use clear UK/EN professional ecommerce tone."
+            else f"No usable style guide was provided; use {locale_tone}."
         )
         retention_mode = COPY_RETENTION_MODES[copy_retention]
         copy_retention_writing_rule = retention_mode["instruction"]
@@ -928,9 +1015,17 @@ def page_new_run() -> None:
             f"{i}. {step}" for i, step in enumerate(work_steps, start=1)
         )
 
+        blacklist = client_cfg.get("blacklist") or []
+        blacklist_note = (
+            f"Local site blacklist for this client: {', '.join(blacklist)}."
+            if blacklist
+            else "No local site blacklist entries for this client."
+        )
         user_prompt = f"""
-Please optimize the following Subject PDP URL using the Ecommerce PDP Optimizer skill rules.
+Please optimize the following Subject PDP URL using the Ecommerce PDP Optimizer skill rules
+and the active client brand pack.
 
+Client: {client_cfg['display_name']} ({client_id})
 Subject PDP URL: {subject_url}
 
 Customer Style Guide / Brand Rules:
@@ -946,7 +1041,8 @@ Copy retention writing instruction:
 Required work:
 {required_work_block}
 
-Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units where applicable unless the style guide says otherwise.
+Buyer-focused, neutral, no unsupported marketing claims. {units_pref}.
+{blacklist_note}
 """
         api_key = keys.get(PROVIDER_KEY_MAP[provider], "")
         model_label = selected["label"] if selected else model
@@ -960,6 +1056,9 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
                         copy_retention=copy_retention,
                         report_keys=selected_report_keys,
                         copy_keys=selected_copy_keys,
+                        brand_rules=client_pack.get("brand_rules") or "",
+                        locale_tone=locale_tone,
+                        blacklist=blacklist,
                     ),
                     user_prompt=user_prompt,
                 )
@@ -977,6 +1076,7 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
                     provider=provider,
                     model=model,
                     result_text=result_text,
+                    client_id=client_id,
                     style_guide_note=style_guide_note,
                     copy_retention=copy_retention,
                     selected_sections=selected_sections,
@@ -989,6 +1089,8 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
                     "provider": provider,
                     "model": model,
                     "model_label": model_label,
+                    "client_id": client_id,
+                    "client_name": client_cfg["display_name"],
                     "copy_retention": copy_retention,
                     "selected_sections": selected_sections,
                     "usage": usage,
@@ -1009,8 +1111,10 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
             retention_label = COPY_RETENTION_MODES.get(
                 retention_key, COPY_RETENTION_MODES["retain"]
             )["short"]
+            client_bit = meta.get("client_name") or meta.get("client_id") or ""
             st.caption(
-                f"{meta.get('provider', '')} · {meta.get('model', '')} · "
+                (f"{client_bit} · " if client_bit else "")
+                + f"{meta.get('provider', '')} · {meta.get('model', '')} · "
                 f"copy: {retention_label} · {meta.get('subject_url', '')}"
             )
         usage = meta.get("usage") or {}
@@ -1023,7 +1127,9 @@ Buyer-focused, neutral, no unsupported marketing claims. Prefer metric units whe
             selected_sections=meta.get("selected_sections"),
         )
     else:
-        st.info("Enter a Subject PDP URL, choose a model, then click **Optimize PDP**.")
+        st.info(
+            "Choose a **Client**, enter a Subject PDP URL, pick a model, then click **Optimize PDP**."
+        )
 
 
 def page_pricing() -> None:
@@ -1140,8 +1246,10 @@ def page_saved_reports() -> None:
     retention_label = COPY_RETENTION_MODES.get(
         retention_key, COPY_RETENTION_MODES["retain"]
     )["short"]
+    client_bit = report.get("client_id") or ""
     st.caption(
-        f"{report.get('provider', '')} · {report.get('model', '')} · "
+        (f"client: {client_bit} · " if client_bit else "")
+        + f"{report.get('provider', '')} · {report.get('model', '')} · "
         f"created {format_created_at(report.get('created_at', ''))} · "
         f"copy: {retention_label} · "
         f"style guide: {report.get('style_guide_note') or 'None'}"

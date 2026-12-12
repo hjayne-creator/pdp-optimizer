@@ -1,0 +1,7 @@
+id: sgs
+display_name: SGS Engineering
+locale: en-GB
+units: metric
+site_domain: sgs-engineering.com
+blacklist: []
+example_pdp: https://www.sgs-engineering.com/sgs-3-ton-low-profile-trolley-jack

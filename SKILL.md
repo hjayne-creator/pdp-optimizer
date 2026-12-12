@@ -147,14 +147,14 @@ Default mode (**Retain & light-edit**). When a run selects **Medium** or **Full 
 
 - Prefer retaining accurate, useful subject-page copy over rewriting it.
 - **Retain** useful overview prose and feature bullets from the subject catalog when they are product-specific and verified.
-- **Light-edit only** where needed: spelling, units, EN/UK English, product-led voice, and removal of fluff or unsupported claims.
+- **Light-edit only** where needed: spelling, units, locale/voice from the client brand rules and style guide, and removal of fluff or unsupported claims.
 - **Expand** only for validated gaps and clearer feature-to-benefit wording; do not wholesale-rewrite good copy.
 
 The copy should help buyers answer:
 
 - Is this the exact product I need?
-- Will it work in my application?
-- Is it compatible with my setup?
+- Will it work for my space, use, or application?
+- Is it compatible with my setup or room?
 - Can I trust this source?
 - Should I buy it now?
 
@@ -180,17 +180,17 @@ Use bullets where useful, except in **Overview**, which must be prose. Present *
 Integrate applications and use cases throughout the content. Do not create a new section.
 
 ### Title construction
+Follow the active client **brand rules** for title formula, brand lead, and whether to include or omit retailer SKUs / product codes. Default guidelines when brand rules are silent:
+
 - Separate distinct elements within the title using a | and reserve the dash (-) for ranges
 - Remove any TM or other legal elements
-- Remove the product ID (SGS STJ3LP)
-- Lead with the SGS brand name
-- Leverage the existing product title when possible 
+- Leverage the existing product title when possible
 
 ### Overview construction
-Aim for 3 robust paragraghs without word fluff. Keep length reasonable, around 150 words. Don't force it. 
+Aim for 3 robust paragraphs without word fluff. Keep length reasonable, around 150 words. Don't force it. Client brand rules or style guide may shorten or reshape this.
 
 ### FAQs
-Expand the FAQs to include the Customer Concerns. Max 3-6. 
+Expand the FAQs to include the Customer Concerns. Max 3-6.
 Use bullets as list instead of numbers.
 
 ### How it compares
