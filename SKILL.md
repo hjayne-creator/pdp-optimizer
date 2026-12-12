@@ -199,9 +199,9 @@ Include this section only when at least three suitable alternative products have
 
 Use a concise table comparing the subject product with three to four alternatives. Compare only attributes that are material to the purchase decision and available for each product, such as dimensions, capacity, material, electrical rating, mounting method, compatibility, warranty, or included components.
 
-Limit attrbute rows to max 5.
+Limit attribute rows to max 5. Do not put a summary inside the table — markdown/WYSIWYG tables do not support colspan, and a summary row leaves empty columns.
 
-Add a 6th and final row "Comparison Summary" in the table (full col span) with a short paragragh summarizing the comparison, like:  “Compared with the [Subject], these alternatives offer..." or "Choose the [Subject] if..."
+Immediately below the table, add a short paragraph (not a table row) that summarizes the comparison for buyers. Lead with selection guidance such as: “Compared with the [Subject], these alternatives offer…” or “Choose the [Subject] if…”
 
 Before finalizing, check for unsupported specifications or standards, unverified claims, unsafe setup advice, conflicting conversions, exaggerated application claims, and repetitive content.
 
