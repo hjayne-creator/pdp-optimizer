@@ -792,6 +792,81 @@ def page_api_keys() -> None:
                 st.warning(f"{label}: missing")
 
 
+def _client_labels(client_ids: list[str]) -> dict[str, str]:
+    labels: dict[str, str] = {}
+    for cid in client_ids:
+        try:
+            labels[cid] = load_client(cid)["config"]["display_name"]
+        except (FileNotFoundError, ValueError, OSError):
+            labels[cid] = cid
+    return labels
+
+
+def select_client(help_text: str = "") -> tuple[str, dict] | tuple[None, None]:
+    """Shared Client selectbox; selection is kept in session_state['client_id']."""
+    client_ids = list_client_ids()
+    if not client_ids:
+        st.error("No client packs found under `clients/`. Add at least one pack to continue.")
+        return None, None
+
+    labels = _client_labels(client_ids)
+    if st.session_state.get("client_id") not in client_ids:
+        st.session_state["client_id"] = (
+            DEFAULT_CLIENT_ID if DEFAULT_CLIENT_ID in client_ids else client_ids[0]
+        )
+    client_id = st.selectbox(
+        "Client",
+        options=client_ids,
+        format_func=lambda cid: labels.get(cid, cid),
+        help=help_text or "Loads brand rules and the default style guide from clients/<id>/.",
+        key="client_id",
+    )
+    try:
+        return client_id, load_client(client_id)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        st.error(f"Could not load client pack `{client_id}`: {exc}")
+        return None, None
+
+
+def page_brand_pack() -> None:
+    st.header("Brand Pack")
+    st.caption(
+        "Read-only view of the active client pack. Edit files locally under `clients/<id>/` "
+        "and redeploy to update production."
+    )
+
+    client_id, client_pack = select_client(
+        help_text="Choose which client pack to inspect.",
+    )
+    if not client_id or not client_pack:
+        return
+
+    client_cfg = client_pack["config"]
+    st.caption(
+        f"{client_cfg['display_name']} · locale `{client_cfg['locale']}` · "
+        f"units `{client_cfg['units']}`"
+        + (f" · `{client_cfg['site_domain']}`" if client_cfg.get("site_domain") else "")
+        + f" · `{client_pack['path']}`"
+    )
+
+    rules_tab, guide_tab = st.tabs(["Brand Rules", "Style Guide"])
+    with rules_tab:
+        st.caption(f"`clients/{client_id}/brand-rules.md`")
+        content = (client_pack.get("brand_rules") or "").strip()
+        if content:
+            st.markdown(content)
+        else:
+            st.info("No brand rules in this pack.")
+
+    with guide_tab:
+        st.caption(f"`clients/{client_id}/style-guide.md`")
+        content = (client_pack.get("style_guide") or "").strip()
+        if content:
+            st.markdown(content)
+        else:
+            st.info("No style guide in this pack.")
+
+
 def page_new_run() -> None:
     st.header("New Optimization")
 
@@ -802,30 +877,8 @@ def page_new_run() -> None:
         st.warning("No API keys configured yet.")
         return
 
-    client_ids = list_client_ids()
-    if not client_ids:
-        st.error("No client packs found under `clients/`. Add at least one pack to continue.")
-        return
-
-    client_labels: dict[str, str] = {}
-    for cid in client_ids:
-        try:
-            client_labels[cid] = load_client(cid)["config"]["display_name"]
-        except (FileNotFoundError, ValueError, OSError):
-            client_labels[cid] = cid
-
-    default_client = DEFAULT_CLIENT_ID if DEFAULT_CLIENT_ID in client_ids else client_ids[0]
-    client_id = st.selectbox(
-        "Client",
-        options=client_ids,
-        index=client_ids.index(default_client),
-        format_func=lambda cid: client_labels.get(cid, cid),
-        help="Loads brand rules and the default style guide from clients/<id>/.",
-    )
-    try:
-        client_pack = load_client(client_id)
-    except (FileNotFoundError, ValueError, OSError) as exc:
-        st.error(f"Could not load client pack `{client_id}`: {exc}")
+    client_id, client_pack = select_client()
+    if not client_id or not client_pack:
         return
 
     client_cfg = client_pack["config"]
@@ -1279,7 +1332,7 @@ with st.sidebar:
     st.header("Navigation")
     nav = st.radio(
         "Go to",
-        options=["New Optimization", "Saved Reports", "Model Pricing"],
+        options=["New Optimization", "Saved Reports", "Brand Pack", "Model Pricing"],
         label_visibility="collapsed",
     )
     st.divider()
@@ -1291,6 +1344,8 @@ with st.sidebar:
 
 if nav == "Saved Reports":
     page_saved_reports()
+elif nav == "Brand Pack":
+    page_brand_pack()
 elif nav == "Model Pricing":
     page_pricing()
 else:
