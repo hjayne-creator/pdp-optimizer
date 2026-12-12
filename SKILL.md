@@ -199,15 +199,17 @@ Include this section only when at least three suitable alternative products have
 
 Use a concise table comparing the subject product with three to four alternatives. Compare only attributes that are material to the purchase decision and available for each product, such as dimensions, capacity, material, electrical rating, mounting method, compatibility, warranty, or included components.
 
+Limit attrbute rows to max 5.
+
+Add a 6th and final row "Comparison Summary" in the table (full col span) with a short paragragh summarizing the comparison, like:  “Compared with the [Subject], these alternatives offer..." or "Choose the [Subject] if..."
+
+Before finalizing, check for unsupported specifications or standards, unverified claims, unsafe setup advice, conflicting conversions, exaggerated application claims, and repetitive content.
+
 - Identify configuration differences plainly; do not normalize or infer missing values.
 - Leave out a field rather than using an unsupported, estimated, or non-comparable value.
 - Use neutral, factual wording. This is a selection aid, not a promotional comparison.
 - Do not include inline citations in the visible PDP copy. List the official supporting sources in the final **Sources** section.
 - Omit the entire section when fewer than three alternatives meet the research and verification requirements.
-
-Add a final row in the table (expanded across columns) with a short paragragh summarizing the comparison, like:  “Compared with the [Subject model], these alternatives offer..." or "Choose the [Subject model] if..."
-
-Before finalizing, check for unsupported specifications or standards, unverified claims, unsafe setup advice, conflicting conversions, exaggerated application claims, and repetitive content.
 
 ## Create Product JSON-LD
 

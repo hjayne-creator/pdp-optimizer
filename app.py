@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
@@ -360,6 +361,124 @@ def read_style_guide(uploaded_file) -> tuple[str, str, bool]:
     return content, name, True
 
 
+def _add_runs_with_inline_markdown(paragraph, text: str) -> None:
+    """Append runs to a paragraph, applying bold for **...** spans."""
+    parts = re.split(r"(\*\*[^*]+\*\*)", text)
+    for part in parts:
+        if not part:
+            continue
+        if part.startswith("**") and part.endswith("**") and len(part) > 4:
+            run = paragraph.add_run(part[2:-2])
+            run.bold = True
+        else:
+            paragraph.add_run(part)
+
+
+def markdown_to_docx_bytes(markdown_text: str) -> bytes:
+    """Convert markdown (headings, lists, tables, bold) into a .docx byte payload."""
+    from docx import Document
+    from docx.enum.text import WD_BREAK
+
+    doc = Document()
+    lines = markdown_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    i = 0
+    n = len(lines)
+
+    def _is_table_separator(row: str) -> bool:
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        if not cells:
+            return False
+        return all(re.fullmatch(r":?-{3,}:?", c or "") for c in cells)
+
+    def _split_table_row(row: str) -> list[str]:
+        return [c.strip() for c in row.strip().strip("|").split("|")]
+
+    def _set_cell_text(cell, text: str, bold: bool = False) -> None:
+        cell.text = ""
+        para = cell.paragraphs[0]
+        if bold:
+            clean = re.sub(r"^\*\*(.*)\*\*$", r"\1", text.strip())
+            run = para.add_run(clean)
+            run.bold = True
+        else:
+            _add_runs_with_inline_markdown(para, text)
+
+    while i < n:
+        line = lines[i]
+        stripped = line.strip()
+
+        if not stripped:
+            i += 1
+            continue
+
+        if stripped in {"---", "***", "___"}:
+            p = doc.add_paragraph()
+            run = p.add_run()
+            run.add_break(WD_BREAK.LINE)
+            i += 1
+            continue
+
+        heading_match = re.match(r"^(#{1,6})\s+(.*)$", stripped)
+        if heading_match:
+            level = min(len(heading_match.group(1)), 4)
+            text = heading_match.group(2).strip()
+            p = doc.add_heading("", level=level)
+            _add_runs_with_inline_markdown(p, text)
+            i += 1
+            continue
+
+        # Markdown table block
+        if "|" in stripped and i + 1 < n and _is_table_separator(lines[i + 1].strip()):
+            header = _split_table_row(stripped)
+            i += 2
+            rows: list[list[str]] = []
+            while i < n and "|" in lines[i].strip() and lines[i].strip():
+                if _is_table_separator(lines[i].strip()):
+                    i += 1
+                    continue
+                rows.append(_split_table_row(lines[i].strip()))
+                i += 1
+            col_count = max(len(header), max((len(r) for r in rows), default=0))
+            table = doc.add_table(rows=1 + len(rows), cols=col_count)
+            table.style = "Table Grid"
+            for col_idx in range(col_count):
+                _set_cell_text(
+                    table.rows[0].cells[col_idx],
+                    header[col_idx] if col_idx < len(header) else "",
+                    bold=True,
+                )
+            for row_idx, row in enumerate(rows):
+                for col_idx in range(col_count):
+                    _set_cell_text(
+                        table.rows[row_idx + 1].cells[col_idx],
+                        row[col_idx] if col_idx < len(row) else "",
+                    )
+            doc.add_paragraph()
+            continue
+
+        list_match = re.match(r"^[-*+]\s+(.*)$", stripped)
+        if list_match:
+            p = doc.add_paragraph(style="List Bullet")
+            _add_runs_with_inline_markdown(p, list_match.group(1).strip())
+            i += 1
+            continue
+
+        ordered_match = re.match(r"^(\d+)[.)]\s+(.*)$", stripped)
+        if ordered_match:
+            p = doc.add_paragraph(style="List Number")
+            _add_runs_with_inline_markdown(p, ordered_match.group(2).strip())
+            i += 1
+            continue
+
+        p = doc.add_paragraph()
+        _add_runs_with_inline_markdown(p, stripped)
+        i += 1
+
+    buffer = BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()
+
+
 def load_system_prompt(
     copy_retention: str = "retain",
     report_keys: list[str] | None = None,
@@ -510,13 +629,24 @@ def render_report_tabs(
         if not wysiwyg_copy:
             st.caption("Section heading not found — showing full report rendered as formatted copy.")
         st.markdown(display_wysiwyg)
-        st.download_button(
-            label="Download WYSIWYG Copy (.md)",
-            data=display_wysiwyg,
-            file_name="pdp_wysiwyg_copy.md",
-            mime="text/markdown",
-            key=f"{key_prefix}_dl_wysiwyg",
-        )
+        dl_docx, dl_md = st.columns(2)
+        with dl_docx:
+            st.download_button(
+                label="Download WYSIWYG Copy (.docx)",
+                data=markdown_to_docx_bytes(display_wysiwyg),
+                file_name="pdp_wysiwyg_copy.docx",
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                type="primary",
+                key=f"{key_prefix}_dl_wysiwyg_docx",
+            )
+        with dl_md:
+            st.download_button(
+                label="Download WYSIWYG Copy (.md)",
+                data=display_wysiwyg,
+                file_name="pdp_wysiwyg_copy.md",
+                mime="text/markdown",
+                key=f"{key_prefix}_dl_wysiwyg",
+            )
         with st.expander("Plain text (for CMS paste)"):
             st.text_area(
                 "WYSIWYG source",
