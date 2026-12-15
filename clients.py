@@ -1,4 +1,8 @@
-"""Load light per-client brand packs from clients/<id>/."""
+"""Load per-client brand packs from clients/<id>/ and the env user store.
+
+Git-seeded packs under clients/ are read-only seeds. User packs live in Neon
+(or data/brand_packs/ locally) via storage.py and never sync across environments.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+from storage import list_brand_packs, load_brand_pack
 
 CLIENTS_DIR = Path(__file__).resolve().parent / "clients"
 
@@ -20,7 +26,36 @@ def _strip_frontmatter(raw: str) -> str:
     return parts[2].strip() if len(parts) >= 3 else text
 
 
-def list_client_ids() -> list[str]:
+def validate_client_id(client_id: str) -> str:
+    """Return a normalized (lowercase) client id or raise ValueError."""
+    if not client_id or "/" in client_id or "\\" in client_id or ".." in client_id:
+        raise ValueError(f"Invalid client id: {client_id!r}")
+    normalized = client_id.strip().lower()
+    if not normalized or not all(c.isalnum() or c in "-_" for c in normalized):
+        raise ValueError(
+            f"Invalid client id: {client_id!r}. Use letters, digits, hyphens, or underscores."
+        )
+    return normalized
+
+
+def suggest_client_id(domain_or_name: str) -> str:
+    """Slugify a domain or display name into a candidate client id."""
+    text = (domain_or_name or "").strip().lower()
+    text = text.removeprefix("https://").removeprefix("http://")
+    text = text.split("/")[0]
+    if text.startswith("www."):
+        text = text[4:]
+    # Prefer registrable-looking label before TLD when given a host.
+    if "." in text and " " not in text:
+        parts = text.split(".")
+        if len(parts) >= 2:
+            text = parts[-2] if parts[-2] not in {"co", "com", "net", "org"} else parts[0]
+    slug = "".join(c if c.isalnum() or c in "-_" else "-" for c in text)
+    slug = "-".join(p for p in slug.split("-") if p)
+    return slug[:60] or "brand"
+
+
+def list_disk_client_ids() -> list[str]:
     if not CLIENTS_DIR.is_dir():
         return []
     ids: list[str] = []
@@ -30,14 +65,46 @@ def list_client_ids() -> list[str]:
     return ids
 
 
-def load_client(client_id: str) -> dict[str, Any]:
-    """Return config + brand_rules + style_guide for a client pack.
+def is_disk_client(client_id: str) -> bool:
+    try:
+        client_id = validate_client_id(client_id)
+    except ValueError:
+        return False
+    client_dir = (CLIENTS_DIR / client_id).resolve()
+    try:
+        client_dir.relative_to(CLIENTS_DIR.resolve())
+    except ValueError:
+        return False
+    return client_dir.is_dir() and (client_dir / "config.yaml").exists()
 
-    Raises FileNotFoundError or ValueError when the pack is incomplete/invalid.
+
+def list_client_ids(*, include_drafts: bool = False) -> list[str]:
+    """Union of git seeds and this environment's user packs.
+
+    Drafts are omitted by default so New Optimization only sees active packs.
     """
-    if not client_id or "/" in client_id or "\\" in client_id or ".." in client_id:
-        raise ValueError(f"Invalid client id: {client_id!r}")
+    ids = set(list_disk_client_ids())
+    for item in list_brand_packs():
+        pack_id = item.get("id") or ""
+        if not pack_id or is_disk_client(pack_id):
+            continue
+        if include_drafts or item.get("status") == "active":
+            ids.add(pack_id)
+    return sorted(ids)
 
+
+def client_id_available(client_id: str) -> bool:
+    """False when the id collides with a disk seed or an existing user pack."""
+    try:
+        client_id = validate_client_id(client_id)
+    except ValueError:
+        return False
+    if is_disk_client(client_id):
+        return False
+    return load_brand_pack(client_id) is None
+
+
+def _load_disk_client(client_id: str) -> dict[str, Any]:
     client_dir = (CLIENTS_DIR / client_id).resolve()
     try:
         client_dir.relative_to(CLIENTS_DIR.resolve())
@@ -78,7 +145,56 @@ def load_client(client_id: str) -> dict[str, Any]:
         "brand_rules": brand_rules,
         "style_guide": style_guide,
         "path": str(client_dir),
+        "origin": "disk",
+        "status": "active",
+        "source": "disk",
+        "source_url": "",
+        "editable": False,
     }
+
+
+def _pack_from_user(pack: dict[str, Any]) -> dict[str, Any]:
+    pack_id = pack["id"]
+    config = {
+        "id": pack_id,
+        "display_name": pack.get("display_name") or pack_id,
+        "locale": pack.get("locale") or "en-US",
+        "units": pack.get("units") or "metric",
+        "site_domain": pack.get("site_domain") or "",
+        "blacklist": list(pack.get("blacklist") or []),
+        "example_pdp": pack.get("example_pdp") or "",
+    }
+    return {
+        "config": config,
+        "brand_rules": pack.get("brand_rules") or "",
+        "style_guide": pack.get("style_guide") or "",
+        "path": f"user:{pack_id}",
+        "origin": "user",
+        "status": pack.get("status") or "draft",
+        "source": pack.get("source") or "generated",
+        "source_url": pack.get("source_url") or "",
+        "editable": True,
+        "created_at": pack.get("created_at") or "",
+        "updated_at": pack.get("updated_at") or "",
+    }
+
+
+def load_client(client_id: str) -> dict[str, Any]:
+    """Return config + brand_rules + style_guide for a client pack.
+
+    Disk seeds win when both a seed and a user pack share an id (v1 blocks
+    creating that clash). Raises FileNotFoundError or ValueError when missing/invalid.
+    """
+    client_id = validate_client_id(client_id)
+
+    if is_disk_client(client_id):
+        return _load_disk_client(client_id)
+
+    pack = load_brand_pack(client_id)
+    if pack:
+        return _pack_from_user(pack)
+
+    raise FileNotFoundError(f"Client pack not found: {client_id}")
 
 
 def locale_tone_label(locale: str) -> str:

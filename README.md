@@ -6,7 +6,7 @@ Streamlit app that researches, validates, and rewrites ecommerce product detail 
 
 - **New Optimization** — pick a client, provider/model, subject PDP URL, and copy-retention mode; optional style-guide override upload
 - **Saved Reports** — browse, reopen, and delete past runs (local JSON or Neon Postgres)
-- **Brand Pack** — inspect the active client’s config, brand rules, and style guide
+- **Brand Pack** — browse seed/user packs; **Add brand** from a site URL (fetch + LLM draft); edit/activate/delete user packs
 - **Model Pricing** — compare OpenAI, Anthropic, and Google token rates used by the app
 
 Providers: **Google** (default), **Anthropic**, **OpenAI**. Default model when Google is configured: Gemini 4 Hydrogen.
@@ -50,23 +50,34 @@ Keep content non-overlapping: put each rule in exactly one file. If it must over
 
 Bundled packs: `sgs` (SGS Engineering, en-GB / metric), `designpublic` (Design Public, en-US / imperial mixed), `tagstand` (Tagstand, en-US / metric).
 
-To add a client, copy an existing folder, set `config.yaml`, and fill in the markdown files. The app discovers packs that have a `config.yaml`.
+### Adding a client
 
-## Report storage
+1. **In the app (recommended):** Brand Pack → **Add brand** → paste a TLD/homepage URL (optional sample PDP) → review the draft → save as `draft` or `active`.
+2. **Git seed:** copy an existing `clients/<id>/` folder, set `config.yaml`, and fill the markdown files. Redeploy to ship seeds.
 
-- **Default:** JSON files under `data/reports/` (gitignored)
-- **Optional:** Neon / Postgres when `DATABASE_URL` or `NEON_DATABASE_URL` is set (env or Streamlit secrets / `connections.neon`)
+The client selectbox lists git seeds plus **active** user packs for the current environment. Drafts stay on Brand Pack until activated.
+
+User packs never overwrite shipped seed ids (v1 blocks id clashes). Local and Streamlit stores stay separate: use local JSON when no DB URL is set, or a different Neon database than production.
+
+## Report & brand pack storage
+
+- **Reports — default:** JSON under `data/reports/` (gitignored)
+- **User brand packs — default:** JSON under `data/brand_packs/` (gitignored)
+- **Optional (both):** Neon / Postgres when `DATABASE_URL` or `NEON_DATABASE_URL` is set (env or Streamlit secrets / `connections.neon`)
+
+Git packs under `clients/` are read-only seeds in every environment; they are not synced from local user packs into Streamlit.
 
 ## Project layout
 
 ```
 app.py           # Streamlit UI
 llm.py           # Multi-provider generation + pricing
-clients.py       # Brand pack loader
-storage.py       # API keys (env/secrets) + report persistence
+brand_kit.py     # Site fetch + brand-kit synthesis
+clients.py       # Brand pack loader (disk seeds ∪ env user store)
+storage.py       # API keys (env/secrets) + report / brand-pack persistence
 SKILL.md         # Optimization skill / research rules
-clients/         # Per-client brand packs
-data/            # Local reports (mostly gitignored)
+clients/         # Git-seeded per-client brand packs
+data/            # Local reports + brand packs (mostly gitignored)
 requirements.txt
 ```
 

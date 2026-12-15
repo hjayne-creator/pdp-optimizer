@@ -7,11 +7,17 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from brand_kit import fetch_brand_context, generate_brand_kit, normalize_site_url
 from clients import (
+    client_id_available,
+    is_disk_client,
     list_client_ids,
+    list_disk_client_ids,
     load_client,
     locale_tone_label,
+    suggest_client_id,
     units_preference_label,
+    validate_client_id,
 )
 from llm import (
     DEFAULT_MODEL,
@@ -27,10 +33,13 @@ from llm import (
     pricing_rows,
 )
 from storage import (
+    delete_brand_pack,
     delete_report,
+    list_brand_packs,
     list_reports,
     load_api_keys,
     load_report,
+    save_brand_pack,
     save_report,
 )
 
@@ -804,43 +813,502 @@ def select_client(help_text: str = "") -> tuple[str, dict] | tuple[None, None]:
         return None, None
 
 
-def page_brand_pack() -> None:
-    st.header("Brand Pack")
-    st.caption(
-        "Read-only view of the active client pack. Edit files locally, then ask Houston to "
-        "change and redeploy to update production."
-    )
+def _provider_model_picker(key_prefix: str) -> tuple[str, str] | tuple[None, None]:
+    keys = load_api_keys()
+    providers = list(MODELS.keys())
+    available = [p for p in providers if keys.get(PROVIDER_KEY_MAP[p])]
+    if not available:
+        st.warning(
+            "No API keys configured. Set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and/or "
+            "`GOOGLE_API_KEY` (or `GEMINI_API_KEY`) in the environment or Streamlit secrets."
+        )
+        return None, None
 
-    client_id, client_pack = select_client(
-        help_text="Choose which client pack to inspect.",
+    col_a, col_b = st.columns(2)
+    with col_a:
+        provider_index = (
+            available.index(DEFAULT_PROVIDER) if DEFAULT_PROVIDER in available else 0
+        )
+        provider = st.selectbox(
+            "Provider",
+            options=available,
+            index=provider_index,
+            key=f"{key_prefix}_provider",
+            help="Only providers with a saved API key are listed.",
+        )
+    with col_b:
+        options = model_options(provider)
+        model_index = options.index(DEFAULT_MODEL) if DEFAULT_MODEL in options else 0
+        model = st.selectbox(
+            "Model",
+            options=options,
+            index=model_index,
+            format_func=lambda m: format_model_option(provider, m),
+            key=f"{key_prefix}_model",
+        )
+    return provider, model
+
+
+def _render_pack_markdown_tabs(
+    client_id: str,
+    client_pack: dict,
+    *,
+    editable: bool = False,
+) -> tuple[str, str] | None:
+    """Show brand rules / style guide. If editable, return updated texts on form submit path."""
+    origin = client_pack.get("origin") or "disk"
+    if origin == "disk":
+        rules_caption = f"`clients/{client_id}/brand-rules.md`"
+        guide_caption = f"`clients/{client_id}/style-guide.md`"
+    else:
+        rules_caption = "User pack · brand rules"
+        guide_caption = "User pack · style guide"
+
+    if not editable:
+        rules_tab, guide_tab = st.tabs(["Brand Rules", "Style Guide"])
+        with rules_tab:
+            st.caption(rules_caption)
+            content = (client_pack.get("brand_rules") or "").strip()
+            if content:
+                st.markdown(content)
+            else:
+                st.info("No brand rules in this pack.")
+        with guide_tab:
+            st.caption(guide_caption)
+            content = (client_pack.get("style_guide") or "").strip()
+            if content:
+                st.markdown(content)
+            else:
+                st.info("No style guide in this pack.")
+        return None
+
+    rules_tab, guide_tab = st.tabs(["Brand Rules", "Style Guide"])
+    with rules_tab:
+        st.caption(rules_caption)
+        brand_rules = st.text_area(
+            "Brand rules",
+            value=client_pack.get("brand_rules") or "",
+            height=360,
+            key=f"edit_rules_{client_id}",
+            label_visibility="collapsed",
+        )
+    with guide_tab:
+        st.caption(guide_caption)
+        style_guide = st.text_area(
+            "Style guide",
+            value=client_pack.get("style_guide") or "",
+            height=360,
+            key=f"edit_guide_{client_id}",
+            label_visibility="collapsed",
+        )
+    return brand_rules, style_guide
+
+
+def _page_brand_pack_browse() -> None:
+    disk_ids = list_disk_client_ids()
+    user_items = list_brand_packs()
+    user_ids = [p["id"] for p in user_items if p.get("id") and not is_disk_client(p["id"])]
+    all_ids = sorted(set(disk_ids) | set(user_ids))
+    if not all_ids:
+        st.info("No brand packs yet. Use **Add brand** to create one from a site URL.")
+        return
+
+    labels = _client_labels(all_ids)
+    status_by_id = {p["id"]: p.get("status", "draft") for p in user_items}
+
+    def format_pack(cid: str) -> str:
+        name = labels.get(cid, cid)
+        if is_disk_client(cid):
+            return f"{name} (seed)"
+        status = status_by_id.get(cid, "draft")
+        return f"{name} ({status})"
+
+    if st.session_state.get("brand_pack_view_id") not in all_ids:
+        st.session_state["brand_pack_view_id"] = (
+            DEFAULT_CLIENT_ID if DEFAULT_CLIENT_ID in all_ids else all_ids[0]
+        )
+    client_id = st.selectbox(
+        "Client",
+        options=all_ids,
+        format_func=format_pack,
+        key="brand_pack_view_id",
+        help="Seed packs ship with the app. User packs are stored in this environment only.",
     )
-    if not client_id or not client_pack:
+    try:
+        client_pack = load_client(client_id)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        st.error(f"Could not load client pack `{client_id}`: {exc}")
         return
 
     client_cfg = client_pack["config"]
+    origin = client_pack.get("origin") or "disk"
+    status = client_pack.get("status") or "active"
     st.caption(
         f"{client_cfg['display_name']} · locale `{client_cfg['locale']}` · "
         f"units `{client_cfg['units']}`"
         + (f" · `{client_cfg['site_domain']}`" if client_cfg.get("site_domain") else "")
+        + f" · {origin}"
+        + (f" · `{status}`" if origin == "user" else "")
         + f" · `{client_pack['path']}`"
     )
 
-    rules_tab, guide_tab = st.tabs(["Brand Rules", "Style Guide"])
-    with rules_tab:
-        st.caption(f"`clients/{client_id}/brand-rules.md`")
-        content = (client_pack.get("brand_rules") or "").strip()
-        if content:
-            st.markdown(content)
-        else:
-            st.info("No brand rules in this pack.")
+    if origin == "disk":
+        st.info(
+            "Git seed pack — read-only here. Edit files under `clients/` and redeploy to "
+            "change production seeds. User packs created in this app stay in this environment’s "
+            "store (Neon or local JSON), separate from local↔Streamlit sync."
+        )
+        _render_pack_markdown_tabs(client_id, client_pack, editable=False)
+        return
 
-    with guide_tab:
-        st.caption(f"`clients/{client_id}/style-guide.md`")
-        content = (client_pack.get("style_guide") or "").strip()
-        if content:
-            st.markdown(content)
-        else:
-            st.info("No style guide in this pack.")
+    edited = _render_pack_markdown_tabs(client_id, client_pack, editable=True)
+    col_cfg_a, col_cfg_b, col_cfg_c = st.columns(3)
+    with col_cfg_a:
+        display_name = st.text_input(
+            "Display name",
+            value=client_cfg.get("display_name") or client_id,
+            key=f"edit_name_{client_id}",
+        )
+        locale = st.text_input(
+            "Locale",
+            value=client_cfg.get("locale") or "en-US",
+            key=f"edit_locale_{client_id}",
+        )
+    with col_cfg_b:
+        units = st.selectbox(
+            "Units",
+            options=["metric", "imperial", "imperial_mixed"],
+            index=["metric", "imperial", "imperial_mixed"].index(
+                client_cfg.get("units")
+                if client_cfg.get("units") in {"metric", "imperial", "imperial_mixed"}
+                else "metric"
+            ),
+            key=f"edit_units_{client_id}",
+        )
+        site_domain = st.text_input(
+            "Site domain",
+            value=client_cfg.get("site_domain") or "",
+            key=f"edit_domain_{client_id}",
+        )
+    with col_cfg_c:
+        example_pdp = st.text_input(
+            "Example PDP",
+            value=client_cfg.get("example_pdp") or "",
+            key=f"edit_pdp_{client_id}",
+        )
+        new_status = st.selectbox(
+            "Status",
+            options=["draft", "active"],
+            index=0 if status == "draft" else 1,
+            key=f"edit_status_{client_id}",
+            help="Only active packs appear in New Optimization.",
+        )
+
+    blacklist_raw = st.text_input(
+        "Blacklist hosts (comma-separated)",
+        value=", ".join(client_cfg.get("blacklist") or []),
+        key=f"edit_blacklist_{client_id}",
+    )
+
+    save_col, activate_col, delete_col = st.columns([1, 1, 1])
+    with save_col:
+        if st.button("Save changes", type="primary", key=f"save_pack_{client_id}"):
+            if not edited:
+                st.error("Nothing to save.")
+            else:
+                brand_rules, style_guide = edited
+                blacklist = [p.strip() for p in blacklist_raw.split(",") if p.strip()]
+                try:
+                    save_brand_pack(
+                        id=client_id,
+                        display_name=display_name.strip() or client_id,
+                        brand_rules=brand_rules,
+                        style_guide=style_guide,
+                        locale=locale.strip() or "en-US",
+                        units=units,
+                        site_domain=site_domain.strip(),
+                        blacklist=blacklist,
+                        example_pdp=example_pdp.strip(),
+                        source=client_pack.get("source") or "generated",
+                        status=new_status,
+                        source_url=client_pack.get("source_url") or "",
+                        created_at=client_pack.get("created_at") or None,
+                    )
+                    st.success(f"Saved `{client_id}` ({new_status}).")
+                    st.rerun()
+                except (ValueError, OSError) as exc:
+                    st.error(f"Could not save: {exc}")
+    with activate_col:
+        if status != "active" and st.button(
+            "Activate for runs", key=f"activate_pack_{client_id}"
+        ):
+            if not edited:
+                st.error("Load pack content before activating.")
+            else:
+                brand_rules, style_guide = edited
+                blacklist = [p.strip() for p in blacklist_raw.split(",") if p.strip()]
+                try:
+                    save_brand_pack(
+                        id=client_id,
+                        display_name=display_name.strip() or client_id,
+                        brand_rules=brand_rules,
+                        style_guide=style_guide,
+                        locale=locale.strip() or "en-US",
+                        units=units,
+                        site_domain=site_domain.strip(),
+                        blacklist=blacklist,
+                        example_pdp=example_pdp.strip(),
+                        source=client_pack.get("source") or "generated",
+                        status="active",
+                        source_url=client_pack.get("source_url") or "",
+                        created_at=client_pack.get("created_at") or None,
+                    )
+                    st.success(f"`{client_id}` is active and available in New Optimization.")
+                    st.rerun()
+                except (ValueError, OSError) as exc:
+                    st.error(f"Could not activate: {exc}")
+    with delete_col:
+        if st.button("Delete pack", key=f"delete_pack_{client_id}"):
+            if delete_brand_pack(client_id):
+                st.session_state.pop("brand_pack_view_id", None)
+                st.success(f"Deleted `{client_id}`.")
+                st.rerun()
+            else:
+                st.error("Delete failed.")
+
+
+def _page_brand_pack_add() -> None:
+    st.caption(
+        "Enter a brand site URL (TLD is enough). The app fetches the homepage and an about "
+        "page when found, then drafts `config`, brand rules, and a style guide for review."
+    )
+
+    site_url = st.text_input(
+        "Brand site URL",
+        placeholder="https://example.com or example.com",
+        key="add_brand_site_url",
+        help="Homepage or bare domain. Used to seed site_domain and research context.",
+    )
+    example_pdp = st.text_input(
+        "Sample PDP URL (optional)",
+        placeholder="https://example.com/products/…",
+        key="add_brand_example_pdp",
+        help="Improves title/section/unit guesses when the catalog shape matters.",
+    )
+
+    provider, model = _provider_model_picker("add_brand")
+    if not provider or not model:
+        return
+
+    draft = st.session_state.get("brand_kit_draft")
+    meta = st.session_state.get("brand_kit_meta") or {}
+
+    if st.button("Generate brand kit", type="primary", key="add_brand_generate"):
+        try:
+            normalize_site_url(site_url)
+        except ValueError as exc:
+            st.error(str(exc))
+            return
+        if example_pdp.strip() and not is_valid_http_url(example_pdp):
+            st.error("Sample PDP must be a valid http(s) URL when provided.")
+            return
+
+        keys = load_api_keys()
+        api_key = keys.get(PROVIDER_KEY_MAP[provider], "")
+        with st.spinner("Fetching site pages…"):
+            try:
+                context = fetch_brand_context(
+                    site_url, example_pdp=example_pdp.strip()
+                )
+            except (ValueError, RuntimeError) as exc:
+                st.error(f"Fetch failed: {exc}")
+                return
+
+        for note in context.get("notes") or []:
+            st.caption(note)
+
+        with st.spinner(f"Drafting brand kit with {provider} / {model}…"):
+            try:
+                generated = generate_brand_kit(
+                    provider=provider,
+                    model=model,
+                    api_key=api_key,
+                    context=context,
+                )
+            except Exception as exc:
+                st.error(f"Generation failed: {exc}")
+                return
+
+        st.session_state["brand_kit_draft"] = generated["pack"]
+        st.session_state["brand_kit_meta"] = {
+            "open_questions": generated.get("open_questions") or [],
+            "rationale": generated.get("rationale") or "",
+            "usage": generated.get("usage") or {},
+            "pages": [
+                {"kind": p.get("kind"), "url": p.get("url"), "title": p.get("title")}
+                for p in (context.get("pages") or [])
+            ],
+        }
+        draft = generated["pack"]
+        meta = st.session_state["brand_kit_meta"]
+        st.success("Draft ready — review below, then save.")
+
+    if not draft:
+        return
+
+    usage = meta.get("usage") or {}
+    if usage:
+        st.caption(
+            f"Tokens: {usage.get('input_tokens') or 0:,} in / "
+            f"{usage.get('output_tokens') or 0:,} out · "
+            f"est. {format_cost(usage.get('cost_usd'))}"
+        )
+    if meta.get("rationale"):
+        st.info(meta["rationale"])
+    questions = meta.get("open_questions") or []
+    if questions:
+        st.markdown("**Open questions**")
+        for q in questions:
+            st.markdown(f"- {q}")
+    pages = meta.get("pages") or []
+    if pages:
+        with st.expander("Pages fetched", expanded=False):
+            for p in pages:
+                st.markdown(
+                    f"- **{p.get('kind')}** — {p.get('title') or '(no title)'} — `{p.get('url')}`"
+                )
+
+    st.subheader("Review draft")
+    col_a, col_b = st.columns(2)
+    with col_a:
+        pack_id = st.text_input("Client id", value=draft.get("id") or "", key="draft_id")
+        display_name = st.text_input(
+            "Display name",
+            value=draft.get("display_name") or "",
+            key="draft_display_name",
+        )
+        locale = st.text_input(
+            "Locale", value=draft.get("locale") or "en-US", key="draft_locale"
+        )
+    with col_b:
+        units = st.selectbox(
+            "Units",
+            options=["metric", "imperial", "imperial_mixed"],
+            index=["metric", "imperial", "imperial_mixed"].index(
+                draft.get("units")
+                if draft.get("units") in {"metric", "imperial", "imperial_mixed"}
+                else "metric"
+            ),
+            key="draft_units",
+        )
+        site_domain = st.text_input(
+            "Site domain",
+            value=draft.get("site_domain") or "",
+            key="draft_site_domain",
+        )
+        example_pdp_out = st.text_input(
+            "Example PDP",
+            value=draft.get("example_pdp") or "",
+            key="draft_example_pdp",
+        )
+
+    blacklist_raw = st.text_input(
+        "Blacklist hosts (comma-separated)",
+        value=", ".join(draft.get("blacklist") or []),
+        key="draft_blacklist",
+    )
+    brand_rules = st.text_area(
+        "Brand rules",
+        value=draft.get("brand_rules") or "",
+        height=280,
+        key="draft_brand_rules",
+    )
+    style_guide = st.text_area(
+        "Style guide",
+        value=draft.get("style_guide") or "",
+        height=280,
+        key="draft_style_guide",
+    )
+
+    status = st.radio(
+        "Save as",
+        options=["draft", "active"],
+        format_func=lambda s: (
+            "Draft (review later; hidden from New Optimization)"
+            if s == "draft"
+            else "Active (available in New Optimization)"
+        ),
+        horizontal=True,
+        key="draft_save_status",
+        index=0,
+    )
+
+    save_col, clear_col = st.columns([1, 1])
+    with save_col:
+        if st.button("Save brand pack", type="primary", key="draft_save"):
+            try:
+                cid = validate_client_id(pack_id)
+            except ValueError as exc:
+                st.error(str(exc))
+                return
+            if is_disk_client(cid):
+                st.error(
+                    f"`{cid}` is a shipped seed pack. Choose another id "
+                    f"(e.g. `{suggest_client_id(cid + '-custom')}`)."
+                )
+                return
+            if not client_id_available(cid):
+                st.error(
+                    f"`{cid}` already exists in this environment. "
+                    "Pick a different client id (v1 blocks overwrites)."
+                )
+                return
+            if not brand_rules.strip() or not style_guide.strip():
+                st.error("Brand rules and style guide are required.")
+                return
+            blacklist = [p.strip() for p in blacklist_raw.split(",") if p.strip()]
+            try:
+                save_brand_pack(
+                    id=cid,
+                    display_name=(display_name.strip() or cid),
+                    brand_rules=brand_rules,
+                    style_guide=style_guide,
+                    locale=locale.strip() or "en-US",
+                    units=units,
+                    site_domain=site_domain.strip(),
+                    blacklist=blacklist,
+                    example_pdp=example_pdp_out.strip(),
+                    source="generated",
+                    status=status,
+                    source_url=draft.get("source_url") or "",
+                )
+            except (ValueError, OSError) as exc:
+                st.error(f"Could not save: {exc}")
+                return
+            st.session_state.pop("brand_kit_draft", None)
+            st.session_state.pop("brand_kit_meta", None)
+            st.session_state["brand_pack_view_id"] = cid
+            st.success(f"Saved `{cid}` as {status}.")
+            st.rerun()
+    with clear_col:
+        if st.button("Discard draft", key="draft_discard"):
+            st.session_state.pop("brand_kit_draft", None)
+            st.session_state.pop("brand_kit_meta", None)
+            st.rerun()
+
+
+def page_brand_pack() -> None:
+    st.header("Brand Pack")
+    st.caption(
+        "Inspect seed packs, manage user packs for this environment, or add a brand from a "
+        "site URL. User packs use Neon when configured, otherwise local JSON — "
+        "local and Streamlit stay separate."
+    )
+    browse_tab, add_tab = st.tabs(["Browse", "Add brand"])
+    with browse_tab:
+        _page_brand_pack_browse()
+    with add_tab:
+        _page_brand_pack_add()
 
 
 def page_new_run() -> None:

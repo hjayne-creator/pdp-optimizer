@@ -2,6 +2,7 @@
 # legacy; keys now come from env / Streamlit secrets
 data/api_keys.json
 data/reports/
+data/brand_packs/
 
 # Python / env
 .venv/
