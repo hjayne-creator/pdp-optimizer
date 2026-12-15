@@ -979,7 +979,27 @@ def _page_brand_pack_browse() -> None:
         _render_pack_markdown_tabs(client_id, client_pack, editable=False)
         return
 
-    edited = _render_pack_markdown_tabs(client_id, client_pack, editable=True)
+    # Default to rendered markdown (same as seeds); text areas only in Edit mode.
+    edit_markdown = st.toggle(
+        "Edit brand rules & style guide",
+        value=False,
+        key=f"edit_markdown_toggle_{client_id}",
+        help="Off: rendered preview. On: raw markdown editors for saving changes.",
+    )
+    edited = _render_pack_markdown_tabs(
+        client_id, client_pack, editable=edit_markdown
+    )
+    brand_rules_value = (
+        edited[0]
+        if edited is not None
+        else (client_pack.get("brand_rules") or "")
+    )
+    style_guide_value = (
+        edited[1]
+        if edited is not None
+        else (client_pack.get("style_guide") or "")
+    )
+
     col_cfg_a, col_cfg_b, col_cfg_c = st.columns(3)
     with col_cfg_a:
         display_name = st.text_input(
@@ -1031,60 +1051,52 @@ def _page_brand_pack_browse() -> None:
     save_col, activate_col, delete_col = st.columns([1, 1, 1])
     with save_col:
         if st.button("Save changes", type="primary", key=f"save_pack_{client_id}"):
-            if not edited:
-                st.error("Nothing to save.")
-            else:
-                brand_rules, style_guide = edited
-                blacklist = [p.strip() for p in blacklist_raw.split(",") if p.strip()]
-                try:
-                    save_brand_pack(
-                        id=client_id,
-                        display_name=display_name.strip() or client_id,
-                        brand_rules=brand_rules,
-                        style_guide=style_guide,
-                        locale=locale.strip() or "en-US",
-                        units=units,
-                        site_domain=site_domain.strip(),
-                        blacklist=blacklist,
-                        example_pdp=example_pdp.strip(),
-                        source=client_pack.get("source") or "generated",
-                        status=new_status,
-                        source_url=client_pack.get("source_url") or "",
-                        created_at=client_pack.get("created_at") or None,
-                    )
-                    st.success(f"Saved `{client_id}` ({new_status}).")
-                    st.rerun()
-                except (ValueError, OSError) as exc:
-                    st.error(f"Could not save: {exc}")
+            blacklist = [p.strip() for p in blacklist_raw.split(",") if p.strip()]
+            try:
+                save_brand_pack(
+                    id=client_id,
+                    display_name=display_name.strip() or client_id,
+                    brand_rules=brand_rules_value,
+                    style_guide=style_guide_value,
+                    locale=locale.strip() or "en-US",
+                    units=units,
+                    site_domain=site_domain.strip(),
+                    blacklist=blacklist,
+                    example_pdp=example_pdp.strip(),
+                    source=client_pack.get("source") or "generated",
+                    status=new_status,
+                    source_url=client_pack.get("source_url") or "",
+                    created_at=client_pack.get("created_at") or None,
+                )
+                st.success(f"Saved `{client_id}` ({new_status}).")
+                st.rerun()
+            except (ValueError, OSError) as exc:
+                st.error(f"Could not save: {exc}")
     with activate_col:
         if status != "active" and st.button(
             "Activate for runs", key=f"activate_pack_{client_id}"
         ):
-            if not edited:
-                st.error("Load pack content before activating.")
-            else:
-                brand_rules, style_guide = edited
-                blacklist = [p.strip() for p in blacklist_raw.split(",") if p.strip()]
-                try:
-                    save_brand_pack(
-                        id=client_id,
-                        display_name=display_name.strip() or client_id,
-                        brand_rules=brand_rules,
-                        style_guide=style_guide,
-                        locale=locale.strip() or "en-US",
-                        units=units,
-                        site_domain=site_domain.strip(),
-                        blacklist=blacklist,
-                        example_pdp=example_pdp.strip(),
-                        source=client_pack.get("source") or "generated",
-                        status="active",
-                        source_url=client_pack.get("source_url") or "",
-                        created_at=client_pack.get("created_at") or None,
-                    )
-                    st.success(f"`{client_id}` is active and available in New Optimization.")
-                    st.rerun()
-                except (ValueError, OSError) as exc:
-                    st.error(f"Could not activate: {exc}")
+            blacklist = [p.strip() for p in blacklist_raw.split(",") if p.strip()]
+            try:
+                save_brand_pack(
+                    id=client_id,
+                    display_name=display_name.strip() or client_id,
+                    brand_rules=brand_rules_value,
+                    style_guide=style_guide_value,
+                    locale=locale.strip() or "en-US",
+                    units=units,
+                    site_domain=site_domain.strip(),
+                    blacklist=blacklist,
+                    example_pdp=example_pdp.strip(),
+                    source=client_pack.get("source") or "generated",
+                    status="active",
+                    source_url=client_pack.get("source_url") or "",
+                    created_at=client_pack.get("created_at") or None,
+                )
+                st.success(f"`{client_id}` is active and available in New Optimization.")
+                st.rerun()
+            except (ValueError, OSError) as exc:
+                st.error(f"Could not activate: {exc}")
     with delete_col:
         if st.button("Delete pack", key=f"delete_pack_{client_id}"):
             if delete_brand_pack(client_id):
