@@ -172,6 +172,7 @@ Use the following sections by default. Omit a section only when it does not genu
 4. How it compares (only when the criteria below are met)
 5. Technical specifications
 6. FAQs / Customer questions
+7. Customer Concerns
 
 ### Formatting / Style
 Use bullets where useful, except in **Overview**, which must be prose. Present **Technical specifications** as a two-column table: `Specification | Value + Unit`.
@@ -189,8 +190,11 @@ Follow the active client **brand rules** for title formula, brand lead, and whet
 ### Overview construction
 Aim for 3 robust paragraphs without word fluff. Keep length reasonable, around 150 words. Don't force it. Client brand rules or style guide may shorten or reshape this.
 
+### Customer Concerns
+Extract a few potential customer concerns from Reviews and FAQs from available sources. Only include concerns where there is a verified answer that can overcome that objection. Never invent concerns or objections purely to reach a target count. Format as bullets list. 
+
 ### FAQs
-Expand the FAQs to include the Customer Concerns. Max 3-6.
+Target 3-6 faqs.
 Use bullets as list instead of numbers.
 
 ### How it compares

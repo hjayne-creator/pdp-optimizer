@@ -1,8 +1,10 @@
 # Design Public — style guide
 
+Writing craft for Design Public PDPs. Hard policy (titles, locale, sections, comparison, claims) lives in `brand-rules.md`.
+
 ## Brand
 
-Design Public sells modern home furniture, lighting, and accessories from European and contemporary makers. Voice should feel editorial and restrained — closer to a design note than a hard-sell catalog.
+Design Public sells modern home furniture, lighting, and accessories from European and contemporary makers. Copy should feel editorial and restrained — closer to a design note than a hard-sell catalog.
 
 ## Voice
 
@@ -15,19 +17,14 @@ Design Public sells modern home furniture, lighting, and accessories from Europe
 
 - **Overview**: 1–3 tight paragraphs (~100–150 words). Open with the product and maker; mention the design idea (form, curvature, adjustability) only when supported.
 - **Features**: bullets for verified traits (adjustable height range, upholstery options, base finish, stool vs chair family).
-- **Dimensions**: publish W × D × H and seat height as on the PDP when verified; call out ranges for adjustable pieces.
-- **Materials**: name families plainly (fabric or leather upholstery; metal base) without inventing grade details.
-- **FAQs**: fit and selection (bar vs counter height), care if manufacturer-supported, configuration options. Max 3–6.
+- **Dimensions & fit**: publish W × D × H and seat height as on the PDP when verified; call out ranges for adjustable pieces.
+- **Materials & finishes**: name families plainly (fabric or leather upholstery; metal base) without inventing grade details.
+- **FAQs**: fit and selection (bar vs counter height), care if manufacturer-supported, configuration options. Target up to 10.
+- **Customer Concerns**: only real objections with verified answers from reviews or FAQs across sources. Target up to 5.
 
 ## Terminology
 
 - US spelling (color, aluminum, centered).
 - Use manufacturer brand capitalization as published (e.g. lapalma).
 - Prefer “bar stool” / “counter stool” accurately; do not blur height categories.
-- SKU stays in product details / schema (e.g. `LPM-S3905C1`), not the H1.
-
-## Do not
-
-- Lead copy with Design Public as if it manufactured the piece.
-- Promise in-stock, Quick Ship, or delivery timing in static description copy.
-- Add competitive “how it compares” tables unless explicitly requested for the run.
+- Refer to retailer SKU only in product details / schema (e.g. `LPM-S3905C1`), never as display decoration in body copy.

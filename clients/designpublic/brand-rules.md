@@ -1,5 +1,7 @@
 # Design Public — brand rules
 
+Standing policy for this client. These rules override `SKILL.md` where they conflict (title, locale, section shape, comparison policy, claims). Writing craft lives in `style-guide.md`.
+
 Multi-brand modern furniture and lighting retailer (designpublic.com). Design Public is the **retailer**, not the product brand. Manufacturer / designer brands (e.g. lapalma, Fritz Hansen, Gubi) own the product identity.
 
 Reference PDP shape: Kai Bar Stool — “Shin Azumi for lapalma”, SKU `LPM-S3905C1`, imperial dimensions, materials, short manufacturer-led description.
@@ -21,14 +23,15 @@ Reference PDP shape: Kai Bar Stool — “Shin Azumi for lapalma”, SKU `LPM-S3
 
 Default visible sections may be reshaped for furniture PDPs. Preferred emphasis:
 
-1. **Overview** — short restrained prose: what it is, designer/maker, material character, where it fits.
-2. **Features** — form, adjustability, finishes, construction details buyers care about.
+1. **Overview**
+2. **Features**
 3. **Dimensions & fit** — width / depth / height / seat height ranges; note bar vs counter if relevant. (May replace or fold “Compatibility and selection guidance.”)
 4. **Materials & finishes** — upholstery, wood, metal, base finishes; variant caveats.
 5. **Technical specifications** — SKU, brand, product type, key dims/materials table.
-6. **FAQs** — fit (counter vs bar), care, configuration/options, lead-time questions answered without inventing stock promises.
+6. **FAQs**
+7. **Customer Concerns**
 
-Omit a section when it does not apply. Do not invent lifestyle claims.
+Omit a section when it does not apply.
 
 ## How it compares
 
@@ -43,5 +46,6 @@ Default: **omit** competitive comparison tables for Design Public resale PDPs un
 ## Claims
 
 - No unsupported comfort, durability, or “icon” language unless clearly supported and non-absolute.
-- Do not invent certifications, weight ratings, or care instructions.
+- Do not invent certifications, weight ratings, care instructions, or lifestyle claims.
 - Designer attribution must be accurate (e.g. Shin Azumi for lapalma).
+- Do not present Design Public as the manufacturer of the piece.

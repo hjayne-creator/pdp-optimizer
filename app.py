@@ -386,20 +386,34 @@ def read_style_guide(uploaded_file) -> tuple[str, str, bool]:
 
 
 def _add_runs_with_inline_markdown(paragraph, text: str) -> None:
-    """Append runs to a paragraph, applying bold for **...** spans."""
-    parts = re.split(r"(\*\*[^*]+\*\*)", text)
+    """Append runs to a paragraph, applying bold/italic for markdown spans.
+
+    Supports **bold**, __bold__, *italic*, and _italic_. Bold markers are
+    matched before single-asterisk/underscore italics so **x** is not
+    misread as nested italics.
+    """
+    parts = re.split(r"(\*\*[^*]+?\*\*|__[^_]+?__|\*[^*]+?\*|_[^_]+?_)", text)
     for part in parts:
         if not part:
             continue
         if part.startswith("**") and part.endswith("**") and len(part) > 4:
             run = paragraph.add_run(part[2:-2])
             run.bold = True
+        elif part.startswith("__") and part.endswith("__") and len(part) > 4:
+            run = paragraph.add_run(part[2:-2])
+            run.bold = True
+        elif part.startswith("*") and part.endswith("*") and len(part) > 2:
+            run = paragraph.add_run(part[1:-1])
+            run.italic = True
+        elif part.startswith("_") and part.endswith("_") and len(part) > 2:
+            run = paragraph.add_run(part[1:-1])
+            run.italic = True
         else:
             paragraph.add_run(part)
 
 
 def markdown_to_docx_bytes(markdown_text: str) -> bytes:
-    """Convert markdown (headings, lists, tables, bold) into a .docx byte payload."""
+    """Convert markdown (headings, lists, tables, bold, italic) into a .docx byte payload."""
     from docx import Document
     from docx.enum.text import WD_BREAK
 

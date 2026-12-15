@@ -1,5 +1,7 @@
 # SGS Engineering — brand rules
 
+Standing policy for this client. These rules override `SKILL.md` where they conflict (title, locale, section emphasis, comparison policy, claims). Writing craft lives in `style-guide.md`.
+
 Own-brand industrial / workshop products sold primarily on sgs-engineering.com.
 
 ## Locale and units
@@ -15,12 +17,14 @@ Own-brand industrial / workshop products sold primarily on sgs-engineering.com.
 - **Lead with the SGS brand name.**
 - Reuse the existing product title where it is already strong.
 
-## Voice and structure
+## Structure
 
-- Product-led, neutral, professional workshop tone.
-- Keep the default visible sections from the core skill unless the style guide overrides them.
+- Keep the default visible sections from the core skill unless the style guide reshapes copy within them.
 - Compatibility / selection guidance and safety notes matter for tools and lifting equipment — keep them factual and manufacturer-supported.
-- **How it compares** is allowed when the research criteria are met; stay neutral and specification-led.
+
+## How it compares
+
+Allowed when the research criteria in `SKILL.md` are met. Stay neutral and specification-led.
 
 ## Claims
 

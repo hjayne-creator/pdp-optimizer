@@ -43,10 +43,12 @@ Each client lives under `clients/<id>/` and must include:
 | File              | Purpose                                      |
 |-------------------|----------------------------------------------|
 | `config.yaml`     | `id`, `display_name`, `locale`, `units`, `site_domain`, optional `blacklist`, `example_pdp` |
-| `brand-rules.md`  | Title formulas, voice, SKU/brand conventions |
-| `style-guide.md`  | Description structure and tone               |
+| `brand-rules.md`  | Standing policy overrides of `SKILL.md`: locale/units, title formula, section shape, comparison policy, authority, hard claim bans. Injected into the **system** prompt. |
+| `style-guide.md`  | Writing craft: brand one-liner, voice/tone, copy preferences (lengths, bullets vs prose, FAQ count), terminology. Injected into the **user** message; can be replaced per run via upload. |
 
-Bundled packs: `sgs` (SGS Engineering, en-GB / metric), `designpublic` (Design Public, en-US / imperial mixed).
+Keep content non-overlapping: put each rule in exactly one file. If it must override the skill, use `brand-rules.md`. If it is how the prose should feel or be shaped, use `style-guide.md`.
+
+Bundled packs: `sgs` (SGS Engineering, en-GB / metric), `designpublic` (Design Public, en-US / imperial mixed), `tagstand` (Tagstand, en-US / metric).
 
 To add a client, copy an existing folder, set `config.yaml`, and fill in the markdown files. The app discovers packs that have a `config.yaml`.
 
@@ -71,9 +73,9 @@ requirements.txt
 ## How a run works
 
 1. Load the selected client pack (locale, units, blacklist, brand rules, style guide).
-2. Build a prompt from `SKILL.md` plus run options (copy retention, optional section pruning).
-3. Call the chosen LLM with the subject PDP URL and research instructions.
-4. Render deliverables (Issues, Research Summary, Gap Validation, WYSIWYG / HTML copy, JSON-LD, Sources) and save the report.
+2. Build the **system** prompt from `SKILL.md` + brand rules (+ blacklist, delivery/retention options).
+3. Build the **user** message with the subject PDP URL and style guide (or an uploaded override).
+4. Call the chosen LLM; render deliverables (Issues, Research Summary, Gap Validation, WYSIWYG / HTML copy, JSON-LD, Sources) and save the report.
 
 Claim authority follows `SKILL.md`: manufacturer docs for specs; competitor PDPs for discovery only; no fabricated or unverified claims.
 

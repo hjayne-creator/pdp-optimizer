@@ -1,0 +1,7 @@
+id: tagstand
+display_name: Tagstand
+locale: en-US
+units: metric
+site_domain: tagstand.com
+blacklist: []
+example_pdp: https://www.tagstand.com/products/ntag213-30mm-plain-white-pet-sticker/
