@@ -904,7 +904,25 @@ def _render_pack_markdown_tabs(
     return brand_rules, style_guide
 
 
+def _apply_brand_pack_view_pending() -> None:
+    """Apply deferred Client selectbox value before the widget is created.
+
+    Streamlit forbids assigning a widget-bound session key after that widget
+    exists. Browse and Add brand both run each script pass, so navigation from
+    Add/Delete must use a pending key applied here first.
+    """
+    if "brand_pack_view_id_pending" not in st.session_state:
+        return
+    pending = st.session_state.pop("brand_pack_view_id_pending")
+    if pending in (None, ""):
+        st.session_state.pop("brand_pack_view_id", None)
+    else:
+        st.session_state["brand_pack_view_id"] = pending
+
+
 def _page_brand_pack_browse() -> None:
+    _apply_brand_pack_view_pending()
+
     disk_ids = list_disk_client_ids()
     user_items = list_brand_packs()
     user_ids = [p["id"] for p in user_items if p.get("id") and not is_disk_client(p["id"])]
@@ -1070,7 +1088,7 @@ def _page_brand_pack_browse() -> None:
     with delete_col:
         if st.button("Delete pack", key=f"delete_pack_{client_id}"):
             if delete_brand_pack(client_id):
-                st.session_state.pop("brand_pack_view_id", None)
+                st.session_state["brand_pack_view_id_pending"] = ""
                 st.success(f"Deleted `{client_id}`.")
                 st.rerun()
             else:
@@ -1287,7 +1305,8 @@ def _page_brand_pack_add() -> None:
                 return
             st.session_state.pop("brand_kit_draft", None)
             st.session_state.pop("brand_kit_meta", None)
-            st.session_state["brand_pack_view_id"] = cid
+            # Defer selectbox update — Browse already bound brand_pack_view_id this run.
+            st.session_state["brand_pack_view_id_pending"] = cid
             st.success(f"Saved `{cid}` as {status}.")
             st.rerun()
     with clear_col:
