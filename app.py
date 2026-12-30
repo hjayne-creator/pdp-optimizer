@@ -1425,7 +1425,7 @@ def page_new_run() -> None:
     )
     st.caption(COPY_RETENTION_MODES[copy_retention]["help"])
 
-    with st.expander("Report sections (uncheck to reduce tokens / lower cost)", expanded=False):
+    with st.expander("Report sections (uncheck to reduce tokens / lower cost)", expanded=True):
         sec_col_a, sec_col_b = st.columns(2)
         selected_report_keys: list[str] = []
         with sec_col_a:
