@@ -160,6 +160,9 @@ The copy should help buyers answer:
 
 Do not mention competitors, research, content gaps, sources, or verification logic inside the final PDP copy. The **How it compares** table may identify researched alternative products, but must remain factual and neutral.
 
+### Claims
+Verify claims from specifications, features, and prose copy against official manufacturer sources, such as data sheets and product pages. Existing copy is acceptable only when no manufacturer source is available. If the two conflict, follow the manufacturer source. Medical, safety, compliance, performance, and compatibility claims still require an authoritative source.
+
 When a claim is risky, remove or soften only the unsupported portion. Preserve useful buyer guidance by replacing it with verified facts or safe selection guidance where possible. Avoid duplication, vague superlatives, marketing fluff, and overconfident installation, application, or reliability language.
 
 ### Required visible-copy structure

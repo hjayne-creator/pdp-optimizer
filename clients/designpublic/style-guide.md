@@ -22,6 +22,9 @@ Design Public sells modern home furniture, lighting, and accessories from Europe
 - **FAQs**: fit and selection (bar vs counter height), care if manufacturer-supported, configuration options. Target up to 10.
 - **Customer Concerns**: only real objections with verified answers from reviews or FAQs across sources. Target up to 5.
 
+### Avoid
+- Avoid mentioning specific upholstery swatch/color options like: 'Black (Nero), Red (Rosso), Light Mud', etc.
+
 ## Terminology
 
 - US spelling (color, aluminum, centered).

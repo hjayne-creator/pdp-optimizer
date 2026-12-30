@@ -49,3 +49,7 @@ Default: **omit** competitive comparison tables for Design Public resale PDPs un
 - Do not invent certifications, weight ratings, care instructions, or lifestyle claims.
 - Designer attribution must be accurate (e.g. Shin Azumi for lapalma).
 - Do not present Design Public as the manufacturer of the piece.
+- Verify specific construction, function, and finish details before publishing them. Examples of suspect claims:
+  - “Tubular metal footrest” vs. “flat bar footrest”: verify whether it is tubular or flat.
+  - “360 degree swivel”: verify whether it is 360 degrees or something else.
+  - “Matte finish”: verify whether it is matte or something else.
