@@ -146,48 +146,56 @@ REPORT_SECTIONS: list[dict] = [
         "heading": "Issues to fix (Page Defects)",
         "label": "Issues to fix (Page Defects)",
         "required": False,
+        "default": False,
     },
     {
         "key": "research_summary",
         "heading": "Research Summary",
         "label": "Research Summary",
         "required": False,
+        "default": True,
     },
     {
         "key": "gap_validation",
         "heading": "Gap Validation Table",
         "label": "Gap Validation Table",
         "required": False,
+        "default": False,
     },
     {
         "key": "excluded_gaps",
         "heading": "Excluded Content Gaps",
         "label": "Excluded Content Gaps",
         "required": False,
+        "default": True,
     },
     {
         "key": "wysiwyg",
         "heading": "Final WYSIWYG PDP Copy",
         "label": "Final WYSIWYG PDP Copy",
         "required": True,
+        "default": True,
     },
     {
         "key": "html",
         "heading": "HTML PDP Copy",
         "label": "HTML PDP Copy",
         "required": False,
+        "default": False,
     },
     {
         "key": "jsonld",
         "heading": "JSON-LD Schema",
         "label": "JSON-LD Schema",
         "required": False,
+        "default": False,
     },
     {
         "key": "sources",
         "heading": "Sources",
         "label": "Sources",
         "required": False,
+        "default": True,
     },
 ]
 
@@ -1433,7 +1441,7 @@ def page_new_run() -> None:
             for item in REPORT_SECTIONS:
                 checked = st.checkbox(
                     item["label"],
-                    value=True,
+                    value=item["default"],
                     disabled=item["required"],
                     key=f"report_sec_{item['key']}",
                     help="Required" if item["required"] else None,
